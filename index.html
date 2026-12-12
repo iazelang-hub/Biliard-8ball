@@ -599,7 +599,7 @@ pw.addEventListener('pointerup',function(){
   if(p>0.05)shoot(p);
 });
 function shoot(p){
-  var v=p*(16+32*p);
+  var v=p*(20+38*p);
   cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;spin={x:0,y:0};drawSpin();cue.vx=cue.dx*v;cue.vy=cue.dy*v;
   moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');beep(500,0.05,0.3,'square');
   if(netMode==='online'&&turn===myRole){
@@ -651,13 +651,12 @@ function spinOn(c,S){
   c.fillStyle=g;c.beginPath();c.arc(h,h,r,0,7);c.fill();
   c.restore();
 
-  // Lingkaran batas efektif spin & garis bidik halus
+  // Garis bidik halus di tengah bola
   c.strokeStyle='rgba(0,0,0,.13)';c.lineWidth=Math.max(1,S/140);
-  c.beginPath();c.arc(h,h,r*0.72,0,7);c.stroke();
-  c.beginPath();c.moveTo(h,h-r*0.84);c.lineTo(h,h+r*0.84);c.moveTo(h-r*0.84,h);c.lineTo(h+r*0.84,h);c.stroke();
+  c.beginPath();c.moveTo(h,h-r*0.92);c.lineTo(h,h+r*0.92);c.moveTo(h-r*0.92,h);c.lineTo(h+r*0.92,h);c.stroke();
 
-  // Titik merah kecil & presisi (tip contact point)
-  var px=h+spin.x*r*0.72,py=h+spin.y*r*0.72,dotR=S*(S>200?0.045:0.075);
+  // Titik merah dapat digeser hingga mendekati tepi bola putih (r*0.92)
+  var px=h+spin.x*r*0.92,py=h+spin.y*r*0.92,dotR=S*(S>200?0.045:0.075);
   c.fillStyle='rgba(217,74,58,.22)';c.beginPath();c.arc(px,py,dotR*1.65,0,7);c.fill();
   c.fillStyle='#d94a3a';c.beginPath();c.arc(px,py,dotR,0,7);c.fill();
   c.strokeStyle='#fff';c.lineWidth=Math.max(1,S/160);c.stroke();
@@ -686,7 +685,8 @@ function collideWall(b,w){
   }
 }
 
-function step(){
+function step(dtScale){
+  var dt=Math.max(0.25,Math.min(1.35,dtScale||1));
   var N=8;balls.forEach(function(b){b.px=b.x;b.py=b.y;});
   for(var s=0;s<N;s++){
     for(var i=0;i<balls.length;i++){
@@ -697,7 +697,7 @@ function step(){
         var a=cue.spx*0.0024*curveFactor,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
         b.vy=b.vx*sn+b.vy*c;b.vx=vx;
       }
-      b.x+=b.vx/N;b.y+=b.vy/N;
+      b.x+=(b.vx*dt)/N;b.y+=(b.vy*dt)/N;
 
       // Cek apakah bola masuk ke dalam lubang (pusat bola melewati bibir lubang)
       var fell=false;
@@ -714,11 +714,11 @@ function step(){
         collideWall(b,walls[w]);
       }
 
-      // Batas pengaman luar jika bola meluncur jauh ke dalam saluran lubang
-      if(b.x<-CW){b.x=-CW;b.vx=-b.vx*0.5;}
-      if(b.x>W+CW){b.x=W+CW;b.vx=-b.vx*0.5;}
-      if(b.y<-CW){b.y=-CW;b.vy=-b.vy*0.5;}
-      if(b.y>H+CW){b.y=H+CW;b.vy=-b.vy*0.5;}
+      // Batas pengaman: cegah bola terlempar menembus bantalan ke bingkai kayu
+      if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*0.6;}
+      if(b.x>W-BR){b.x=W-BR;b.vx=-Math.abs(b.vx)*0.6;}
+      if(b.y<BR){b.y=BR;b.vy=Math.abs(b.vy)*0.6;}
+      if(b.y>H-BR){b.y=H-BR;b.vy=-Math.abs(b.vy)*0.6;}
     }
     for(var i=0;i<balls.length;i++){
       var a=balls[i];if(!a.on)continue;
@@ -752,9 +752,9 @@ function step(){
     if(rd>0.001){b.M=rot(b.M,-ry/rd,rx/rd,0,rd/BR);b.dirty=true;}
     var spd=Math.hypot(b.vx,b.vy);
     if(spd>0){
-      // Gesekan kain realistis: meluncur mulus saat kencang, lalu deselerasi konstan saat melambat
-      var drag=spd>3?0.985:0.978;
-      var decel=spd<2.2?0.032:0.014;
+      // Gesekan kain natural: meluncur panjang dan berhenti halus tanpa efek nge-rem mendadak
+      var drag=Math.pow(spd>4?0.9925:0.9885,dt);
+      var decel=(spd<1.2?0.008:0.003)*dt;
       var nspd=Math.max(0,spd*drag-decel);
       if(nspd<0.14){b.vx=0;b.vy=0;}
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
@@ -1138,7 +1138,15 @@ function draw(){
 
   if(!moving&&!done&&cue.on){if(!dragCue)aimLine();stick();}
 }
-function loop(){if(moving)step();if(vis>0){vis=Math.max(0,vis-0.2);knobUp();}draw();drawWheel();requestAnimationFrame(loop);}
+var lastFrameT=performance.now();
+function loop(now){
+  var tNow=now||performance.now();
+  var dtScale=(tNow-lastFrameT)/(1000/60);
+  lastFrameT=tNow;
+  if(moving)step(dtScale);
+  if(vis>0){vis=Math.max(0,vis-0.2);knobUp();}
+  draw();drawWheel();requestAnimationFrame(loop);
+}
 document.getElementById('reset').onclick=function(){
   if(netMode==='online'){
     if(myRole!==0){msg('Hanya P1 (pembuat room) yang bisa memulai ulang match online.');return;}
