@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Biliard 8 Ball</title>
+<style>
+:root{--bg:#efe6d6;--ink:#2a1d12;--muted:#6b5844;--btn:#2a1d12;--btn-ink:#f6efe2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121014;--ink:#f1e6d3;--muted:#b9a88f;--btn:#f1e6d3;--btn-ink:#17110c}}
+:root[data-theme="dark"]{--bg:#121014;--ink:#f1e6d3;--muted:#b9a88f;--btn:#f1e6d3;--btn-ink:#17110c}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+header{display:flex;gap:14px;font-size:14px;color:var(--muted)}
+header span{padding-bottom:2px;border-bottom:2px solid transparent}
+header span.turn{color:var(--ink);border-bottom-color:#d9a441}
+#stage{display:flex;align-items:stretch;gap:6px}
+canvas{display:block;touch-action:none}
+#c{border-radius:28px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
+#pw{width:34px;touch-action:none;margin-top:auto}
+
+#side{width:44px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:10px;color:var(--muted);padding:4px 0 2px;box-sizing:border-box}
+#side-bottom{display:flex;flex-direction:column;align-items:center;gap:12px}
+#side-top{display:flex;flex-direction:column;align-items:center;gap:3px}
+#sp{width:38px;height:38px;cursor:pointer}
+#mid{display:flex;flex-direction:column;gap:6px;align-items:center}
+#aw{width:34px;touch-action:none}
+#big{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#big.on{display:flex}
+#net-bar{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.pill-btn{font:inherit;font-size:12px;padding:5px 11px;border-radius:999px;background:rgba(120,105,88,.18);color:var(--ink);border:1px solid rgba(120,105,88,.35);cursor:pointer}
+.pill-btn.active{background:var(--btn);color:var(--btn-ink);border-color:transparent}
+#net-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:20;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+#net-modal.on{display:flex}
+.net-card{background:var(--bg);color:var(--ink);border:1px solid rgba(130,112,90,.4);border-radius:16px;padding:16px;width:min(92vw,340px);display:flex;flex-direction:column;gap:10px;box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:13px}
+.net-card h3{margin:0;font-size:16px}
+.net-row{display:flex;gap:8px;align-items:center}
+.net-input{flex:1;padding:7px 10px;border-radius:10px;border:1px solid rgba(130,112,90,.45);background:rgba(255,255,255,.35);color:var(--ink);font:inherit;font-size:13px;text-transform:uppercase}
+.net-code{font-weight:bold;letter-spacing:1.5px;padding:6px 10px;border-radius:8px;background:rgba(217,164,65,.2);border:1px solid rgba(217,164,65,.5)}
+.net-status{font-size:12px;color:var(--muted);min-height:18px;line-height:1.35}
+
+.left-col{display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:44px;flex-shrink:0;padding:4px 0 2px;box-sizing:border-box}
+.player-head{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}
+.p-badge{width:34px;height:34px;border-radius:999px;border:2px solid rgba(130,112,90,.42);background:rgba(255,255,255,.22);color:var(--muted);font-weight:bold;font-size:13px;display:flex;align-items:center;justify-content:center;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.p-badge.turn{color:var(--ink);border-color:#d9a441;background:rgba(217,164,65,.2);box-shadow:0 0 0 2px rgba(217,164,65,.25);transform:scale(1.06)}
+.target-box{width:34px;min-height:178px;border-radius:10px;border:1.5px solid rgba(130,112,90,.38);background:rgba(255,255,255,.16);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 2px;box-sizing:border-box}
+.target-box.turn{border-color:rgba(217,164,65,.78);background:rgba(217,164,65,.08)}
+.t-ball-cv{width:22px;height:22px;display:block}
+.t-ball-cv.potted-dim{opacity:0.24;filter:grayscale(0.55)}
+.t-empty{font-size:10px;color:var(--muted);text-align:center;line-height:1.25;padding:0 2px}
+
+#bsp{width:min(54vw,210px);height:min(54vw,210px);touch-action:none;cursor:pointer}
+.row{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted);min-height:38px;max-width:96vw}
+button{font:inherit;font-size:14px;background:var(--btn);color:var(--btn-ink);border:0;border-radius:999px;padding:7px 16px;cursor:pointer;white-space:nowrap}
+button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="left-col">
+    <div class="player-head">
+      <div id="p0" class="p-badge">P1</div>
+      <div id="tb0" class="target-box"></div>
+    </div>
+    <canvas id="pw"></canvas>
+  </div>
+  <div id="mid"><canvas id="c"></canvas></div>
+  <div id="side">
+    <div class="player-head">
+      <div id="p1" class="p-badge">P2</div>
+      <div id="tb1" class="target-box"></div>
+    </div>
+    <div id="side-bottom">
+      <div id="side-top"><canvas id="sp" width="112" height="112"></canvas><span>Efek</span></div>
+      <canvas id="aw"></canvas>
+    </div>
+  </div>
+</div>
+<div id="big"><canvas id="bsp" width="600" height="600"></canvas><button id="bok">Selesai</button></div>
+<div class="row"><span id="msg"></span><button id="net-open" class="pill-btn">Online</button><button id="reset">Main lagi</button></div>
+<div id="net-modal">
+  <div class="net-card">
+    <h3>Main Berdua Online</h3>
+    <div id="net-status" class="net-status">Mode saat ini: Lokal (1 HP)</div>
+    <div class="net-row">
+      <button id="btn-create">Buat Room (P1)</button>
+      <button id="btn-local" class="pill-btn">Mode Lokal</button>
+    </div>
+    <div id="room-created-box" style="display:none;flex-direction:column;gap:6px">
+      <div>Kode Room kamu: <span id="my-room-code" class="net-code">-</span></div>
+      <div style="font-size:11px;color:var(--muted)">Kirim kode ini ke temanmu lalu klik Gabung Room.</div>
+    </div>
+    <div class="net-row">
+      <input id="join-code-input" class="net-input" type="text" maxlength="8" placeholder="Kode Room (cth: A7K9)">
+      <button id="btn-join">Gabung (P2)</button>
+    </div>
+    <div class="net-row" style="justify-content:flex-end">
+      <button id="btn-close-net" class="pill-btn">Tutup</button>
+    </div>
+  </div>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+// Skala & proporsi gaya Eight Ball Timo: bola lebih besar & jelas di layar HP, mulut lubang lega
+var W=400,H=800,R=44,TW=W+2*R,TH=H+2*R,BR=12.5;
+var COL=['#f2c230','#2f5fd0','#d8382f','#6b3fa0','#ee7d22','#1f9a5a','#8c2f2f'];
+var LBL={solid:'Polos',stripe:'Belang'};
+var cv=document.getElementById('c'),ctx=cv.getContext('2d'),spc=document.getElementById('sp'),sctx=spc.getContext('2d');
+var pw=document.getElementById('pw'),pwc=pw.getContext('2d'),msgEl=document.getElementById('msg'),vis=0,py0=0;
+var pel=[document.getElementById('p0'),document.getElementById('p1')];
+var tbel=[document.getElementById('tb0'),document.getElementById('tb1')];
+
+// Koordinat 6 lubang standar turnamen WPA (rasio bukaan sudut ~2.02x & tengah ~2.22x diameter bola)
+var pockets=[
+  {x:-2.5,y:-2.5,r:17.5,corner:true},
+  {x:W+2.5,y:-2.5,r:17.5,corner:true},
+  {x:-2.5,y:H+2.5,r:17.5,corner:true},
+  {x:W+2.5,y:H+2.5,r:17.5,corner:true},
+  {x:-19.5,y:H/2,r:17.0,corner:false},
+  {x:W+19.5,y:H/2,r:17.0,corner:false}
+];
+
+// Geometri bantalan karet (cushion) & corong miring (jaws) proporsi turnamen WPA
+var CW=16;     // ketebalan bantalan karet
+var CD=0;      // bibir karet tepat di tepi area main
+var CM=31.5;   // ujung bibir pantul sudut (bukaan mulut depan ~50.5 px = 2.02x diameter bola)
+var SM=26.5;   // setengah bukaan lubang tengah (mulut depan ~53 px, sedikit lebih lebar dari sudut)
+var CT=1.05;   // kemiringan corong sudut (~46.4° ala meja turnamen WPA)
+var ST=0.28;   // kemiringan corong lubang tengah (~15.6° ala meja turnamen WPA)
+var JX=(CD+CW)/CT;
+var SB=SM-(CD+CW)*ST;
+var my=H/2;
+
+// 6 poligon karet bantalan (koordinat ruang main 0..W, 0..H)
+var cushions=[
+  // Atas
+  [[CM-JX,-CW],[W-CM+JX,-CW],[W-CM,CD],[CM,CD]],
+  // Bawah
+  [[CM-JX,H+CW],[W-CM+JX,H+CW],[W-CM,H-CD],[CM,H-CD]],
+  // Kiri Atas
+  [[-CW,CM-JX],[-CW,my-SB],[CD,my-SM],[CD,CM]],
+  // Kiri Bawah
+  [[-CW,my+SB],[-CW,H-CM+JX],[CD,H-CM],[CD,my+SM]],
+  // Kanan Atas
+  [[W+CW,CM-JX],[W+CW,my-SB],[W-CD,my-SM],[W-CD,CM]],
+  // Kanan Bawah
+  [[W+CW,my+SB],[W+CW,H-CM+JX],[W-CD,H-CM],[W-CD,my+SM]]
+];
+
+// Segmen dinding & corong miring untuk fisika pantulan akurat
+var walls=[];
+cushions.forEach(function(poly){
+  walls.push({x1:poly[0][0],y1:poly[0][1],x2:poly[3][0],y2:poly[3][1],jaw:true});
+  walls.push({x1:poly[3][0],y1:poly[3][1],x2:poly[2][0],y2:poly[2][1],jaw:false});
+  walls.push({x1:poly[2][0],y1:poly[2][1],x2:poly[1][0],y2:poly[1][1],jaw:true});
+});
+
+var falls=[];
+var aw=document.getElementById('aw'),awc=aw.getContext('2d'),big=document.getElementById('big'),bsp=document.getElementById('bsp'),bctx=bsp.getContext('2d');
+var balls,cue,turn,groups,ang,power,spin,moving,done,inHand,firstHit,railBeforeEight,potted,scratch,dragAim,dragCue,sliding,lastX,lastA,tapX,tapY,moved;
+
+var AC=null;
+function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();}
+function beep(f,d,v,t){if(!AC)return;var o=AC.createOscillator(),g=AC.createGain();o.type=t||'sine';o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}
+function tick(v){beep(900+Math.random()*300,0.06,Math.min(0.25,Math.abs(v)*0.05),'triangle');}
+function thud(v){if(Math.abs(v)>0.8)beep(135,0.08,Math.min(0.25,Math.abs(v)*0.03));}
+function plop(){beep(200,0.2,0.28);}
+
+function grp(n){return n===8?'eight':(n<8?'solid':'stripe');}
+function remaining(g){return balls.filter(function(b){return b.on&&b!==cue&&grp(b.n)===g}).length;}
+function msg(t){msgEl.textContent=t;}
+var miniBallCache={};
+function getMiniBallCanvas(num){
+  if(miniBallCache[num])return miniBallCache[num];
+  var S=64,cvb=document.createElement('canvas');
+  cvb.width=S;cvb.height=S;
+  var c2=cvb.getContext('2d');
+  var st=num>8;
+  var base=st?[244,241,234]:(num===8?[23,23,27]:CR[num-1]);
+  var band=st?CR[num-9]:null;
+  var im=c2.createImageData(S,S),d=im.data;
+  var cx=S*0.5,cy=S*0.47,rad=S*0.44;
+  for(var py=0;py<S;py++){
+    for(var px=0;px<S;px++){
+      var u=(px+0.5-cx)/rad,w=(py+0.5-cy)/rad,r2=u*u+w*w,o=(py*S+px)*4;
+      if(r2>=1){d[o+3]=0;continue;}
+      var nz=Math.sqrt(1-r2);
+      var c=base;
+      if(band&&Math.abs(w)<0.46)c=band;
+      if(u*u+w*w<0.24)c=[244,241,234];
+      var df=Math.max(0,-0.37*u-0.46*w+0.8*nz);
+      var lt=0.38+0.72*df;
+      var sp=Math.pow(df,20)*165;
+      d[o]=Math.min(255,c[0]*lt+sp);
+      d[o+1]=Math.min(255,c[1]*lt+sp);
+      d[o+2]=Math.min(255,c[2]*lt+sp);
+      d[o+3]=Math.min(255,(1-Math.sqrt(r2))*S*64);
+    }
+  }
+  var tmp=document.createElement('canvas');
+  tmp.width=S;tmp.height=S;
+  tmp.getContext('2d').putImageData(im,0,0);
+
+  // Bayangan jatuh halus di bawah bola (sama seperti di meja)
+  c2.fillStyle='rgba(0,0,0,.34)';
+  c2.beginPath();c2.arc(cx+1.8,cy+2.6,rad,0,7);c2.fill();
+  c2.drawImage(tmp,0,0);
+
+  // Angka di tengah lingkaran putih bola
+  c2.fillStyle='#111';
+  c2.font='bold '+(S*0.27)+'px sans-serif';
+  c2.textAlign='center';
+  c2.textBaseline='middle';
+  c2.fillText(String(num),cx,cy+0.6);
+
+  miniBallCache[num]=cvb;
+  return cvb;
+}
+
+function renderTargetBox(box,playerIdx){
+  var g=groups[playerIdx];
+  box.className='target-box'+((turn===playerIdx&&!done)?' turn':'');
+  box.innerHTML='';
+  if(!g){
+    var d=document.createElement('div');
+    d.className='t-empty';
+    d.textContent='Polos / Belang';
+    box.appendChild(d);
+    return;
+  }
+  var rem=remaining(g);
+  var list=rem>0?(g==='solid'?[1,2,3,4,5,6,7]:[9,10,11,12,13,14,15]):[8];
+  list.forEach(function(num){
+    var bObj=balls.find(function(b){return b.n===num;});
+    var isOn=bObj&&bObj.on;
+    var srcCv=getMiniBallCanvas(num);
+    var c=document.createElement('canvas');
+    c.width=64;c.height=64;
+    c.className='t-ball-cv'+(!isOn?' potted-dim':'');
+    c.getContext('2d').drawImage(srcCv,0,0);
+    box.appendChild(c);
+  });
+}
+
+function hud(){syncHudLabels();[0,1].forEach(function(i){
+  pel[i].className='p-badge'+((turn===i&&!done)?' turn':'');
+  renderTargetBox(tbel[i],i);
+});}
+
+function fit(){
+  var dpr=window.devicePixelRatio||1;
+  var s=Math.min((innerWidth-108)/TW,(innerHeight-145)/TH);
+  cv.style.width=TW*s+'px';cv.style.height=TH*s+'px';
+  cv.width=TW*dpr;cv.height=TH*dpr;
+  ctx.setTransform(cv.width/TW,0,0,cv.height/TH,0,0);
+  SS=Math.max(32,Math.round(BR*2*cv.width/TW));
+  var pwh=Math.round(TH*s*0.54);
+  pw.style.width='34px';pw.style.height=pwh+'px';pw.width=Math.round(34*dpr);pw.height=Math.round(pwh*dpr);
+  var wh=Math.round(TH*s*0.34);aw.style.width='34px';aw.style.height=wh+'px';aw.width=Math.round(34*dpr);aw.height=Math.round(wh*dpr);
+  knobUp();drawWheel();
+}
+function knobUp(){
+  var w=pw.width,h=pw.height,c=pwc,k=w/34,pp=sliding?power:vis;
+  c.clearRect(0,0,w,h);
+
+  // Jalur rel geser stik di bagian kiri panel (track)
+  var rx=w*0.24,rTop=h*0.10,rBot=h*0.90,rLen=rBot-rTop;
+  c.strokeStyle='rgba(120,105,88,.32)';c.lineWidth=3*k;c.lineCap='round';
+  c.beginPath();c.moveTo(rx,rTop);c.lineTo(rx,rBot);c.stroke();
+
+  // Tanda skala kekuatan (0% - 100%)
+  for(var i=0;i<=10;i++){
+    var ty=rTop+rLen*(i/10);
+    c.strokeStyle=i===0?'rgba(217,164,65,.85)':'rgba(140,125,105,.45)';
+    c.lineWidth=(i%5===0?1.8:1.1)*k;
+    c.beginPath();c.moveTo(rx-4*k,ty);c.lineTo(rx+(i%5===0?5:3)*k,ty);c.stroke();
+  }
+
+  // Posisi ujung tip stik bergeser ke bawah sesuai tarikan kekuatan (pp: 0..1)
+  var pull=pp*(h*0.24);
+  var tipY=h*0.14+pull;
+  var sx=w*0.64;
+
+  // Bayangan stik realistis
+  c.save();
+  c.shadowColor='rgba(0,0,0,.38)';
+  c.shadowBlur=4*k;
+  c.shadowOffsetX=1.5*k;
+  c.shadowOffsetY=2*k;
+
+  // 1. Tip biru (chalked cue tip)
+  c.strokeStyle='#3b9ed8';c.lineWidth=4.6*k;c.lineCap='round';
+  c.beginPath();c.moveTo(sx,tipY);c.lineTo(sx,tipY+3.5*k);c.stroke();
+
+  // 2. Ferrule putih gading
+  c.strokeStyle='#f7f5ef';c.lineWidth=4.8*k;c.lineCap='butt';
+  c.beginPath();c.moveTo(sx,tipY+3.5*k);c.lineTo(sx,tipY+8.5*k);c.stroke();
+
+  // 3. Shaft kayu maple bergradasi kilau
+  var shaftEnd=tipY+Math.max(24*k,h*0.36);
+  var maple=c.createLinearGradient(sx-3*k,0,sx+3*k,0);
+  maple.addColorStop(0,'#c99755');
+  maple.addColorStop(0.45,'#f5d79f');
+  maple.addColorStop(1,'#a87638');
+  c.strokeStyle=maple;c.lineWidth=5.2*k;
+  c.beginPath();c.moveTo(sx,tipY+8.5*k);c.lineTo(sx,shaftEnd);c.stroke();
+
+  // 4. Joint & ring logam/kuningan
+  c.strokeStyle='#d9a441';c.lineWidth=5.6*k;
+  c.beginPath();c.moveTo(sx,shaftEnd);c.lineTo(sx,shaftEnd+2.5*k);c.stroke();
+
+  // 5. Forearm & butt kayu gelap/eboni bergradasi
+  var buttEnd=Math.min(h*0.95,shaftEnd+Math.max(26*k,h*0.40));
+  var butt=c.createLinearGradient(sx-4*k,0,sx+4*k,0);
+  butt.addColorStop(0,'#24140a');
+  butt.addColorStop(0.45,'#5c351b');
+  butt.addColorStop(1,'#190d06');
+  c.strokeStyle=butt;c.lineWidth=7.2*k;
+  c.beginPath();c.moveTo(sx,shaftEnd+2.5*k);c.lineTo(sx,buttEnd);c.stroke();
+
+  // Garis aksen cincin di bagian butt stik
+  c.strokeStyle='#d9a441';c.lineWidth=7.4*k;
+  var ringY=buttEnd-10*k;
+  c.beginPath();c.moveTo(sx,ringY);c.lineTo(sx,ringY+2*k);c.stroke();
+
+  // Bumper karet hitam di ujung bawah stik
+  c.strokeStyle='#141416';c.lineWidth=7.4*k;c.lineCap='round';
+  c.beginPath();c.moveTo(sx,buttEnd);c.lineTo(sx,buttEnd+2.5*k);c.stroke();
+  c.restore();
+
+  // Knob penunjuk tarikan pada jalur kiri
+  var ky=rTop+pp*(rLen-6*k)+3*k;
+  c.fillStyle=pp>0.05?'#e05a36':'#d9a441';
+  c.beginPath();c.arc(rx,ky,3.8*k,0,7);c.fill();
+}
+
+
+// --- Mode Online (PeerJS + Authoritative Shooter + End-of-Turn Snapshot Sync) ---
+var netMode='local'; // 'local' | 'online'
+var myRole=0; // 0 = P1 (Host), 1 = P2 (Guest)
+var peer=null,conn=null,netReady=false,waitingEndState=false;
+var netOpenBtn=document.getElementById('net-open');
+var netModal=document.getElementById('net-modal');
+var netStatusEl=document.getElementById('net-status');
+var roomCreatedBox=document.getElementById('room-created-box');
+var myRoomCodeEl=document.getElementById('my-room-code');
+var joinCodeInput=document.getElementById('join-code-input');
+
+function setNetStatus(t){netStatusEl.textContent=t;}
+function canAct(){
+  if(moving||done)return false;
+  if(netMode==='local')return true;
+  return netReady && turn===myRole;
+}
+function isAuthoritativeShooter(){
+  if(netMode==='local')return true;
+  return netReady && turn===myRole;
+}
+function serializeBalls(){
+  return balls.map(function(b){
+    return {n:b.n,x:b.x,y:b.y,on:b.on,M:b.M};
+  });
+}
+function applyBallsSnapshot(snap){
+  if(!Array.isArray(snap))return;
+  snap.forEach(function(s){
+    var b=balls.find(function(item){return item.n===s.n;});
+    if(b){
+      b.x=s.x;b.y=s.y;b.on=s.on;b.vx=0;b.vy=0;
+      if(Array.isArray(s.M)&&s.M.length===9)b.M=s.M.slice();
+      b.dirty=true;
+    }
+  });
+  cue=balls.find(function(item){return item.n===0;})||cue;
+}
+function sendNet(payload){
+  if(netMode==='online'&&conn&&conn.open){
+    try{conn.send(payload);}catch(e){}
+  }
+}
+function syncHudLabels(){
+  if(netMode==='online'){
+    pel[0].textContent=myRole===0?'P1*':'P1';
+    pel[1].textContent=myRole===1?'P2*':'P2';
+    netOpenBtn.textContent='Online (P'+(myRole+1)+')';
+    netOpenBtn.classList.add('active');
+  }else{
+    pel[0].textContent='P1';
+    pel[1].textContent='P2';
+    netOpenBtn.textContent='Online';
+    netOpenBtn.classList.remove('active');
+  }
+}
+function cleanupNet(){
+  netReady=false;waitingEndState=false;
+  if(conn){try{conn.close();}catch(e){}conn=null;}
+  if(peer){try{peer.destroy();}catch(e){}peer=null;}
+}
+function bindConn(c){
+  conn=c;
+  conn.on('open',function(){
+    netReady=true;waitingEndState=false;
+    setNetStatus('Terhubung! Kamu bermain sebagai P'+(myRole+1)+'.');
+    netModal.classList.remove('on');
+    if(myRole===0){
+      reset(true);
+      sendNet({
+        type:'initMatch',
+        balls:serializeBalls(),
+        turn:turn,
+        groups:groups.slice(),
+        inHand:inHand,
+        done:done,
+        msg:'Room siap! Giliran P1 memulai pertandingan.'
+      });
+    }else{
+      msg('Terhubung ke Room sebagai P2. Menunggu giliran / break dari P1...');
+    }
+    hud();
+  });
+  conn.on('data',function(data){
+    if(!data||!data.type)return;
+    if(data.type==='initMatch'){
+      applyBallsSnapshot(data.balls);
+      falls=[];moving=false;done=!!data.done;inHand=!!data.inHand;
+      turn=typeof data.turn==='number'?data.turn:0;
+      groups=Array.isArray(data.groups)?data.groups.slice(0,2):[null,null];
+      ang=-Math.PI/2;power=0;spin={x:0,y:0};
+      if(data.msg)msg(data.msg);
+      hud();drawSpin();knobUp();
+    }else if(data.type==='remoteShot'){
+      applyBallsSnapshot(data.balls);
+      falls=[];
+      ang=data.ang;power=0;
+      spin={x:0,y:0};
+      cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);
+      cue.sp=data.sp;cue.spx=data.spx||0;cue.spy=data.spy||0;
+      cue.vx=cue.dx*data.sp;cue.vy=cue.dy*data.sp;
+      moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
+      waitingEndState=true;
+      msg('P'+(turn+1)+' sedang menembak...');
+      drawSpin();knobUp();beep(500,0.05,0.3,'square');
+    }else if(data.type==='endState'){
+      applyBallsSnapshot(data.balls);
+      moving=false;waitingEndState=false;
+      groups=Array.isArray(data.groups)?data.groups.slice(0,2):[null,null];
+      turn=typeof data.turn==='number'?data.turn:0;
+      inHand=!!data.inHand;
+      done=!!data.done;
+      power=0;spin={x:0,y:0};
+      if(data.msg)msg(data.msg);
+      hud();drawSpin();knobUp();
+    }else if(data.type==='cueMove'){
+      if(inHand&&cue){
+        cue.x=data.x;cue.y=data.y;
+      }
+    }
+  });
+  conn.on('close',function(){
+    netReady=false;waitingEndState=false;
+    setNetStatus('Koneksi lawan terputus.');
+    msg('Koneksi lawan terputus. Buka menu Online untuk sambung ulang atau Mode Lokal.');
+  });
+  conn.on('error',function(){
+    setNetStatus('Terjadi gangguan koneksi data.');
+  });
+}
+function genRoomCode(){
+  var chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',out='';
+  for(var i=0;i<5;i++)out+=chars[Math.floor(Math.random()*chars.length)];
+  return out;
+}
+netOpenBtn.addEventListener('click',function(){
+  netModal.classList.add('on');
+  if(netMode==='online'){
+    setNetStatus(netReady?'Terhubung sebagai P'+(myRole+1)+' (Online)':'Menunggu koneksi lawan...');
+  }else{
+    setNetStatus('Mode saat ini: Lokal (1 HP berdua)');
+  }
+});
+document.getElementById('btn-close-net').addEventListener('click',function(){
+  netModal.classList.remove('on');
+});
+document.getElementById('btn-local').addEventListener('click',function(){
+  cleanupNet();
+  netMode='local';myRole=0;
+  roomCreatedBox.style.display='none';
+  setNetStatus('Mode Lokal aktif (1 HP berdua).');
+  netModal.classList.remove('on');
+  reset(false);
+});
+document.getElementById('btn-create').addEventListener('click',function(){
+  if(typeof Peer==='undefined'){setNetStatus('Library PeerJS gagal dimuat. Cek koneksi internet.');return;}
+  cleanupNet();
+  netMode='online';myRole=0;
+  var code=genRoomCode();
+  var fullId='IAZ8B-'+code;
+  setNetStatus('Membuat room '+code+'...');
+  peer=new Peer(fullId);
+  peer.on('open',function(){
+    myRoomCodeEl.textContent=code;
+    roomCreatedBox.style.display='flex';
+    setNetStatus('Room '+code+' aktif. Menunggu P2 bergabung...');
+  });
+  peer.on('connection',function(c){
+    bindConn(c);
+  });
+  peer.on('error',function(err){
+    setNetStatus('Gagal membuat room: '+(err&&err.type?err.type:'error'));
+  });
+});
+document.getElementById('btn-join').addEventListener('click',function(){
+  if(typeof Peer==='undefined'){setNetStatus('Library PeerJS gagal dimuat. Cek koneksi internet.');return;}
+  var raw=(joinCodeInput.value||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!raw){setNetStatus('Masukkan kode room terlebih dahulu.');return;}
+  cleanupNet();
+  netMode='online';myRole=1;
+  roomCreatedBox.style.display='none';
+  setNetStatus('Menghubungkan ke room '+raw+'...');
+  peer=new Peer();
+  peer.on('open',function(){
+    var c=peer.connect('IAZ8B-'+raw,{reliable:true});
+    bindConn(c);
+  });
+  peer.on('error',function(err){
+    setNetStatus('Gagal gabung room: '+(err&&err.type?err.type:'room tidak ditemukan'));
+  });
+});
+
+function reset(fromHostSync){
+  balls=[];falls=[];groups=[null,null];turn=0;ang=-Math.PI/2;power=0;spin={x:0,y:0};
+  moving=false;done=false;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
+  cue={x:W/2,y:660,vx:0,vy:0,n:0,on:true,dx:0,dy:-1,sp:0,M:newM()};balls.push(cue);
+  var d=BR*2+0.5,k=0;
+  var nums=[1,2,3,4,5,6,7,9,10,11,12,13,14,15].sort(function(){return Math.random()-0.5});
+  nums.splice(4,0,8);
+  for(var r=0;r<5;r++)for(var i=0;i<=r;i++)
+    balls.push({x:W/2+(i-r/2)*d,y:215-r*d*0.866,vx:0,vy:0,n:nums[k++],on:true,M:newM()});
+  hud();drawSpin();knobUp();
+  msg('Bidik & tarik stik kiri. Jangan sentuh bola lawan; saat giliran bola 8, wajib di-ban lewat karet.');
+}
+
+function pos(e){var r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*TW-R,y:(e.clientY-r.top)/r.height*TH-R};}
+cv.addEventListener('pointerdown',function(e){
+  initAudio();if(!canAct())return;
+  cv.setPointerCapture(e.pointerId);var p=pos(e);
+  if(inHand&&Math.hypot(p.x-cue.x,p.y-cue.y)<32)dragCue=true;else{dragAim=true;moved=false;tapX=e.clientX;tapY=e.clientY;lastX=e.clientX;lastA=Math.atan2(p.y-cue.y,p.x-cue.x);}
+});
+cv.addEventListener('pointermove',function(e){
+  if(Math.hypot(e.clientX-tapX,e.clientY-tapY)>8)moved=true;
+  if(dragCue){
+    var p=pos(e),x=Math.max(CD+BR,Math.min(W-CD-BR,p.x)),y=Math.max(CD+BR,Math.min(H-CD-BR,p.y)),ok=true;
+    balls.forEach(function(b){if(b!==cue&&b.on&&Math.hypot(b.x-x,b.y-y)<BR*2)ok=false;});
+    if(ok){cue.x=x;cue.y=y;sendNet({type:'cueMove',x:x,y:y});}
+  }else if(dragAim){
+    var q=pos(e),dist=Math.hypot(q.x-cue.x,q.y-cue.y),a=Math.atan2(q.y-cue.y,q.x-cue.x);
+    if(dist>60){var da=a-lastA;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;ang+=da;}
+    else ang+=(e.clientX-lastX)*0.005;
+    lastA=a;lastX=e.clientX;
+  }
+});
+function endDrag(e){
+  if(dragAim&&!moved&&!moving&&!done&&e&&e.clientX!==undefined){
+    var p=pos(e),best=null,bd=BR+10;
+    balls.forEach(function(b){if(b!==cue&&b.on){var d=Math.hypot(b.x-p.x,b.y-p.y);if(d<bd){bd=d;best=b;}}});
+    if(best){ang=Math.atan2(best.y-cue.y,best.x-cue.x);msg('Membidik bola '+best.n+'. Tarik stik kiri ke bawah, lalu lepas.');}
+    else if(Math.hypot(p.x-cue.x,p.y-cue.y)>BR*1.5){ang=Math.atan2(p.y-cue.y,p.x-cue.x);msg('Membidik titik yang diketuk. Tarik stik kiri ke bawah, lalu lepas.');}
+  }
+  dragAim=false;dragCue=false;
+}
+cv.addEventListener('wheel',function(e){e.preventDefault();ang+=e.deltaY*0.0008;},{passive:false});
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+
+function setP(e){power=Math.max(0,Math.min(1,(e.clientY-py0)/Math.max(40,pw.clientHeight*0.55)));knobUp();}
+pw.addEventListener('pointerdown',function(e){if(!canAct())return;initAudio();pw.setPointerCapture(e.pointerId);sliding=true;py0=e.clientY;power=0;knobUp();});
+pw.addEventListener('pointermove',function(e){if(sliding)setP(e);});
+pw.addEventListener('pointerup',function(){
+  if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
+  if(p>0.05)shoot(p);
+});
+function shoot(p){
+  var v=p*(16+32*p);
+  cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;spin={x:0,y:0};drawSpin();cue.vx=cue.dx*v;cue.vy=cue.dy*v;
+  moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');beep(500,0.05,0.3,'square');
+  if(netMode==='online'&&turn===myRole){
+    sendNet({
+      type:'remoteShot',
+      balls:serializeBalls(),
+      ang:ang,
+      sp:v,
+      spx:cue.spx,
+      spy:cue.spy
+    });
+  }
+}
+function setSp(e){
+  var r=bsp.getBoundingClientRect(),x=((e.clientX-r.left)/r.width-.5)*2,y=((e.clientY-r.top)/r.height-.5)*2,l=Math.hypot(x,y);
+  if(l<0.12){x=0;y=0;}
+  else if(l>1){x/=l;y/=l;}
+  spin.x=x;spin.y=y;drawSpin();
+}
+spc.addEventListener('click',function(){if(!moving&&!done){big.className='on';drawSpin();}});
+var spDrag=false;
+bsp.addEventListener('pointerdown',function(e){bsp.setPointerCapture(e.pointerId);spDrag=true;setSp(e);});
+bsp.addEventListener('pointermove',function(e){if(spDrag)setSp(e);});
+bsp.addEventListener('pointerup',function(){spDrag=false;});
+big.addEventListener('click',function(e){if(e.target!==bsp)big.className='';});
+var wDrag=false,wx=0,wt=0,wv=0,wpos=0;
+aw.addEventListener('pointerdown',function(e){if(!canAct())return;aw.setPointerCapture(e.pointerId);wDrag=true;wx=e.clientY;wt=e.timeStamp;wv=0;});
+aw.addEventListener('pointermove',function(e){if(wDrag){var dy=e.clientY-wx,dt=Math.max(4,e.timeStamp-wt);wv=wv*0.6+Math.abs(dy)/dt*0.4;ang+=dy*0.0004*(1+Math.min(8,wv*6));wpos+=dy;wx=e.clientY;wt=e.timeStamp;}});
+aw.addEventListener('pointerup',function(){wDrag=false;});
+function drawWheel(){
+  var w2=aw.width,h2=aw.height,c=awc,k=w2/34,sp=7*k,g=c.createLinearGradient(0,0,w2,0);c.clearRect(0,0,w2,h2);
+  g.addColorStop(0,'#0c0c0f');g.addColorStop(.5,'#40404a');g.addColorStop(1,'#0c0c0f');
+  c.save();c.beginPath();c.roundRect(0,0,w2,h2,w2/2);c.clip();
+  c.fillStyle=g;c.fillRect(0,0,w2,h2);
+  var off=((wpos*k)%sp+sp)%sp;
+  c.strokeStyle='rgba(255,255,255,.32)';c.lineWidth=1.6*k;
+  for(var y=off-sp;y<h2;y+=sp){c.beginPath();c.moveTo(w2*.18,y);c.lineTo(w2*.82,y);c.stroke();}
+  var v=c.createLinearGradient(0,0,0,h2);
+  v.addColorStop(0,'rgba(0,0,0,.65)');v.addColorStop(.28,'rgba(0,0,0,0)');v.addColorStop(.72,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.65)');
+  c.fillStyle=v;c.fillRect(0,0,w2,h2);c.restore();
+}
+function spinOn(c,S){
+  c.clearRect(0,0,S,S);var h=S/2,r=h-4;
+  c.save();
+  // Bayangan bola putih
+  c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*0.04;c.shadowOffsetY=S*0.015;
+  var g=c.createRadialGradient(h*.68,h*.62,S*.04,h,h,r);
+  g.addColorStop(0,'#ffffff');g.addColorStop(0.75,'#ece7db');g.addColorStop(1,'#c4bdb0');
+  c.fillStyle=g;c.beginPath();c.arc(h,h,r,0,7);c.fill();
+  c.restore();
+
+  // Lingkaran batas efektif spin & garis bidik halus
+  c.strokeStyle='rgba(0,0,0,.13)';c.lineWidth=Math.max(1,S/140);
+  c.beginPath();c.arc(h,h,r*0.72,0,7);c.stroke();
+  c.beginPath();c.moveTo(h,h-r*0.84);c.lineTo(h,h+r*0.84);c.moveTo(h-r*0.84,h);c.lineTo(h+r*0.84,h);c.stroke();
+
+  // Titik merah kecil & presisi (tip contact point)
+  var px=h+spin.x*r*0.72,py=h+spin.y*r*0.72,dotR=S*(S>200?0.045:0.075);
+  c.fillStyle='rgba(217,74,58,.22)';c.beginPath();c.arc(px,py,dotR*1.65,0,7);c.fill();
+  c.fillStyle='#d94a3a';c.beginPath();c.arc(px,py,dotR,0,7);c.fill();
+  c.strokeStyle='#fff';c.lineWidth=Math.max(1,S/160);c.stroke();
+}
+function drawSpin(){spinOn(sctx,112);spinOn(bctx,600);}
+
+// Tumbukan bola dengan segmen garis bantalan & corong miring
+function collideWall(b,w){
+  var dx=w.x2-w.x1,dy=w.y2-w.y1,len2=dx*dx+dy*dy;
+  var t=((b.x-w.x1)*dx+(b.y-w.y1)*dy)/len2;
+  t=Math.max(0,Math.min(1,t));
+  var cx=w.x1+t*dx,cy=w.y1+t*dy;
+  var distX=b.x-cx,distY=b.y-cy,dist=Math.hypot(distX,distY);
+  if(dist<BR&&dist>0.0001){
+    var nx=distX/dist,ny=distY/dist;
+    b.x=cx+nx*BR;
+    b.y=cy+ny*BR;
+    var vn=b.vx*nx+b.vy*ny;
+    if(vn<0){
+      var rest=w.jaw?0.72:0.84;
+      b.vx-=(1+rest)*vn*nx;
+      b.vy-=(1+rest)*vn*ny;
+      if(b===cue&&!firstHit)railBeforeEight=true;
+      thud(vn);
+    }
+  }
+}
+
+function step(){
+  var N=8;balls.forEach(function(b){b.px=b.x;b.py=b.y;});
+  for(var s=0;s<N;s++){
+    for(var i=0;i<balls.length;i++){
+      var b=balls[i];if(!b.on)continue;
+      if(b===cue&&!firstHit&&cue.spx){
+        var spNow=Math.hypot(b.vx,b.vy);
+        var curveFactor=Math.max(0.35,Math.min(1.35,22/(spNow+6)));
+        var a=cue.spx*0.0024*curveFactor,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
+        b.vy=b.vx*sn+b.vy*c;b.vx=vx;
+      }
+      b.x+=b.vx/N;b.y+=b.vy/N;
+
+      // Cek apakah bola masuk ke dalam lubang (pusat bola melewati bibir lubang)
+      var fell=false;
+      for(var p=0;p<6;p++){
+        var pk=pockets[p];
+        if(Math.hypot(b.x-pk.x,b.y-pk.y)<pk.r){
+          sink(b,p);fell=true;break;
+        }
+      }
+      if(fell)continue;
+
+      // Cek tumbukan dengan seluruh rel & corong miring
+      for(var w=0;w<walls.length;w++){
+        collideWall(b,walls[w]);
+      }
+
+      // Batas pengaman luar jika bola meluncur jauh ke dalam saluran lubang
+      if(b.x<-CW){b.x=-CW;b.vx=-b.vx*0.5;}
+      if(b.x>W+CW){b.x=W+CW;b.vx=-b.vx*0.5;}
+      if(b.y<-CW){b.y=-CW;b.vy=-b.vy*0.5;}
+      if(b.y>H+CW){b.y=H+CW;b.vy=-b.vy*0.5;}
+    }
+    for(var i=0;i<balls.length;i++){
+      var a=balls[i];if(!a.on)continue;
+      for(var j=i+1;j<balls.length;j++){
+        var c=balls[j];if(!c.on)continue;
+        var dx=c.x-a.x,dy=c.y-a.y,dd=Math.hypot(dx,dy);
+        if(dd<BR*2&&dd>0){
+          var nx=dx/dd,ny=dy/dd,ov=BR*2-dd;
+          a.x-=nx*ov/2;a.y-=ny*ov/2;c.x+=nx*ov/2;c.y+=ny*ov/2;
+          var rel=(a.vx-c.vx)*nx+(a.vy-c.vy)*ny;
+          if(rel>0){
+            a.vx-=rel*nx;a.vy-=rel*ny;c.vx+=rel*nx;c.vy+=rel*ny;tick(rel);
+            if(!firstHit&&(a===cue||c===cue)){
+              firstHit=a===cue?c:a;
+              // cue.spy < 0: topspin (follow/maju), cue.spy > 0: backspin (draw/tarik mundur)
+              var dirX=cue.vx,dirY=cue.vy,dl=Math.hypot(dirX,dirY)||1;
+              dirX/=dl;dirY/=dl;
+              var followBoost=-cue.spy*Math.min(14,cue.sp*0.48);
+              cue.vx+=dirX*followBoost;
+              cue.vy+=dirY*followBoost;
+            }
+          }
+        }
+      }
+    }
+  }
+  var any=false;
+  balls.forEach(function(b){
+    if(!b.on)return;
+    var rx=b.x-b.px,ry=b.y-b.py,rd=Math.hypot(rx,ry);
+    if(rd>0.001){b.M=rot(b.M,-ry/rd,rx/rd,0,rd/BR);b.dirty=true;}
+    var spd=Math.hypot(b.vx,b.vy);
+    if(spd>0){
+      // Gesekan kain realistis: meluncur mulus saat kencang, lalu deselerasi konstan saat melambat
+      var drag=spd>3?0.985:0.978;
+      var decel=spd<2.2?0.032:0.014;
+      var nspd=Math.max(0,spd*drag-decel);
+      if(nspd<0.14){b.vx=0;b.vy=0;}
+      else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
+    }
+  });
+  if(!any&&moving){
+    moving=false;
+    if(netMode==='local'){
+      resolve();
+    }else if(turn===myRole){
+      resolve();
+      sendNet({
+        type:'endState',
+        balls:serializeBalls(),
+        groups:groups.slice(),
+        turn:turn,
+        inHand:inHand,
+        done:done,
+        msg:msgEl.textContent
+      });
+    }else{
+      // Tunggu endState resmi dari penembak agar tidak ada selisih presisi
+      waitingEndState=true;
+    }
+  }
+}
+function sink(b,p){b.on=false;b.vx=b.vy=0;plop();falls.push({b:b,t:0,x0:b.x,y0:b.y,hx:pockets[p].x,hy:pockets[p].y});if(b===cue)scratch=true;else potted.push(b);}
+
+function resolve(){
+  var me=turn,opp=1-me,foul=false,why='',nm='Pemain '+(me+1);
+  var eight=potted.some(function(b){return b.n===8});
+  if(!firstHit){foul=true;why='tidak mengenai bola';}
+  else if(groups[me]){
+    var own=potted.filter(function(b){return grp(b.n)===groups[me]}).length;
+    var need=(remaining(groups[me])+own)>0?groups[me]:'eight';
+    if(need==='eight'){
+      if(firstHit.n!==8){foul=true;why='salah bola pertama';}
+      else if(!railBeforeEight){foul=true;why='bola 8 harus di-ban lewat karet';}
+    }else{
+      var fg=grp(firstHit.n);
+      if(fg!==groups[me]){
+        foul=true;
+        why=(fg==='stripe'||fg==='solid')?'menyentuh bola lawan':'bola 8 kena duluan';
+      }
+    }
+  }else if(firstHit.n===8){foul=true;why='bola 8 kena duluan';}
+  if(scratch){foul=true;why='bola putih masuk';}
+  if(eight){
+    var win=groups[me]&&remaining(groups[me])===0&&!foul;
+    done=true;
+    msg(win?nm+' memasukkan bola 8. '+nm+' MENANG! 🎉':nm+' kalah ('+(foul?why:'bola 8 masuk terlalu cepat')+'). Pemain '+(opp+1)+' menang!');
+    hud();return;
+  }
+  if(!foul&&!groups[me]){
+    var f=potted[0];
+    if(f){groups[me]=grp(f.n);groups[opp]=groups[me]==='solid'?'stripe':'solid';}
+  }
+  var mine=potted.some(function(b){return grp(b.n)===groups[me]});
+  if(scratch){
+    cue.on=true;cue.x=W/2;cue.y=660;cue.vx=cue.vy=0;
+    balls.forEach(function(b){if(b!==cue&&b.on&&Math.hypot(b.x-cue.x,b.y-cue.y)<BR*2)b.y-=BR*3;});
+  }
+  if(foul){turn=opp;inHand=true;msg('Foul: '+why+'. Pemain '+(opp+1)+' boleh geser bola putih, lalu bidik.');}
+  else if(mine)msg(nm+' masuk! Tembak lagi.');
+  else{turn=opp;msg('Giliran Pemain '+(turn+1)+'.');}
+  hud();
+}
+
+function rot(M,kx,ky,kz,t){
+  var c=Math.cos(t),s=Math.sin(t),v=1-c,O=[];
+  var Q=[c+kx*kx*v,kx*ky*v-kz*s,kx*kz*v+ky*s,ky*kx*v+kz*s,c+ky*ky*v,ky*kz*v-kx*s,kz*kx*v-ky*s,kz*ky*v+kx*s,c+kz*kz*v];
+  for(var i=0;i<3;i++)for(var j=0;j<3;j++)O.push(Q[i*3]*M[j]+Q[i*3+1]*M[3+j]+Q[i*3+2]*M[6+j]);
+  return O;
+}
+function newM(){return rot([1,0,0,0,1,0,0,0,1],0,0,1,Math.random()*6.28);}
+var SS=48;
+var CR=COL.map(function(h){return [parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)];});
+function ball(b){
+  var x=b.x+R,y=b.y+R,M=b.M,S=SS,isC=b===cue,n=b.n,st=!isC&&n>8;
+  var base=(isC||st)?[244,241,234]:(n===8?[23,23,27]:CR[n-1]),band=st?CR[n-9]:null;
+  ctx.fillStyle='rgba(0,0,0,.38)';ctx.beginPath();ctx.arc(x+2,y+2.8,BR,0,7);ctx.fill();
+  var dirty=!b.sc||b.sS!==S||b.dirty,d,bc,im;
+  if(dirty){b.sc=b.sc||document.createElement('canvas');b.sc.width=b.sc.height=S;b.sS=S;b.dirty=false;bc=b.sc.getContext('2d');im=bc.createImageData(S,S);d=im.data;}
+  if(dirty)for(var py=0;py<S;py++)for(var px=0;px<S;px++){
+    var u=(px+.5)/S*2-1,w=(py+.5)/S*2-1,r2=u*u+w*w,o=(py*S+px)*4;
+    if(r2>=1){d[o+3]=0;continue;}
+    var nz=Math.sqrt(1-r2),qx=M[0]*u+M[3]*w+M[6]*nz,qy=M[1]*u+M[4]*w+M[7]*nz,qz=M[2]*u+M[5]*w+M[8]*nz;
+    var c=base;
+    if(band&&Math.abs(qy)<0.5)c=band;
+    if(!isC&&Math.abs(qz)>0.86)c=[244,241,234];
+    if(isC&&Math.abs(qx)>0.95)c=[217,74,58];
+    var df=Math.max(0,-0.37*u-0.46*w+0.8*nz),lt=0.38+0.72*df,sp=Math.pow(df,20)*160;
+    d[o]=Math.min(255,c[0]*lt+sp);d[o+1]=Math.min(255,c[1]*lt+sp);d[o+2]=Math.min(255,c[2]*lt+sp);
+    d[o+3]=Math.min(255,(1-Math.sqrt(r2))*S*128);
+  }
+  if(dirty)bc.putImageData(im,0,0);ctx.drawImage(b.sc,x-BR,y-BR,BR*2,BR*2);
+  if(!isC)[1,-1].forEach(function(sg){
+    var vz=M[8]*sg;
+    if(vz>0.4){ctx.fillStyle='#111';ctx.font='bold '+(BR*0.66*vz)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,x+M[2]*sg*BR*0.85,y+M[5]*sg*BR*0.85+0.5);}
+  });
+}
+
+// Raycast garis bidik yang juga memantul realistis di rel & corong miring
+function isValidFirstHit(b){
+  if(!b)return true;
+  var g=groups[turn],bg=grp(b.n);
+  if(g){
+    var need=remaining(g)>0?g:'eight';
+    return bg===need;
+  }
+  return b.n!==8;
+}
+
+function aimLine(){
+  var ux=Math.cos(ang),uy=Math.sin(ang),t=1e4,hit=null,hitW=null;
+  balls.forEach(function(b){
+    if(b===cue||!b.on)return;
+    var fx=b.x-cue.x,fy=b.y-cue.y,pr=fx*ux+fy*uy;if(pr<=0)return;
+    var d2=fx*fx+fy*fy-pr*pr,m=BR*2;
+    if(d2<m*m){var tt=pr-Math.sqrt(m*m-d2);if(tt<t){t=tt;hit=b;hitW=null;}}
+  });
+  walls.forEach(function(w){
+    var dx=w.x2-w.x1,dy=w.y2-w.y1,len=Math.hypot(dx,dy);
+    var nx=-dy/len,ny=dx/len;
+    if((cue.x-w.x1)*nx+(cue.y-w.y1)*ny<0){nx=-nx;ny=-ny;}
+    var denom=ux*nx+uy*ny;
+    if(denom<-0.0001){
+      var tt=(BR-((cue.x-w.x1)*nx+(cue.y-w.y1)*ny))/denom;
+      if(tt>0&&tt<t){
+        var hx=cue.x+ux*tt-nx*BR,hy=cue.y+uy*tt-ny*BR;
+        var proj=((hx-w.x1)*dx+(hy-w.y1)*dy)/(len*len);
+        if(proj>=0&&proj<=1){t=tt;hit=null;hitW={nx:nx,ny:ny};}
+      }
+    }
+  });
+  if(t>2000)t=300;
+  var ex=cue.x+ux*t,ey=cue.y+uy*t;
+  var invalidHit=hit&&!isValidFirstHit(hit);
+  ctx.strokeStyle=invalidHit?'rgba(239,68,68,.92)':'rgba(255,255,255,.85)';
+  ctx.lineWidth=invalidHit?2:1.6;
+  ctx.beginPath();ctx.moveTo(cue.x+R,cue.y+R);ctx.lineTo(ex+R,ey+R);ctx.stroke();
+  if(!invalidHit&&Math.abs(spin.x)>0.08){
+    var curveAng=spin.x*0.24,cx2=Math.cos(curveAng),sx2=Math.sin(curveAng);
+    var cvx=ux*cx2-uy*sx2,cvy=ux*sx2+uy*cx2;
+    var bendLen=Math.min(t*0.75,140);
+    ctx.save();
+    ctx.setLineDash([4,4]);
+    ctx.strokeStyle='rgba(255,225,150,.65)';
+    ctx.beginPath();
+    ctx.moveTo(cue.x+R,cue.y+R);
+    ctx.quadraticCurveTo(cue.x+R+ux*(bendLen*0.5),cue.y+R+uy*(bendLen*0.5),cue.x+R+cvx*bendLen,cue.y+R+cvy*bendLen);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.beginPath();ctx.arc(ex+R,ey+R,BR,0,7);ctx.stroke();
+  if(hit&&!invalidHit){
+    var nx=hit.x-ex,ny=hit.y-ey,l=Math.hypot(nx,ny);nx/=l;ny/=l;
+    ctx.strokeStyle='rgba(255,255,255,.6)';
+    ctx.beginPath();ctx.moveTo(hit.x+R,hit.y+R);ctx.lineTo(hit.x+R+nx*75,hit.y+R+ny*75);ctx.stroke();
+    var tx=-ny,ty=nx;if(tx*ux+ty*uy<0){tx=-tx;ty=-ty;}
+    ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+tx*40,ey+R+ty*40);ctx.stroke();
+  }else if(hitW){
+    var vn=ux*hitW.nx+uy*hitW.ny;
+    var rx=ux-2*vn*hitW.nx,ry=uy-2*vn*hitW.ny;
+    ctx.strokeStyle='rgba(255,255,255,.45)';
+    ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+rx*55,ey+R+ry*55);ctx.stroke();
+  }
+}
+
+function stick(){
+  var ux=Math.cos(ang),uy=Math.sin(ang),d=BR+4+power*70;
+  var x0=cue.x+R,y0=cue.y+R;
+  function seg(a,b,w,stroke){
+    ctx.strokeStyle=stroke;ctx.lineWidth=w;
+    ctx.beginPath();
+    ctx.moveTo(x0-ux*(d+a),y0-uy*(d+a));
+    ctx.lineTo(x0-ux*(d+b),y0-uy*(d+b));
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.shadowColor='rgba(0,0,0,.42)';
+  ctx.shadowBlur=6;
+  ctx.shadowOffsetX=2.5;
+  ctx.shadowOffsetY=3.5;
+  ctx.lineCap='round';
+  ctx.strokeStyle='rgba(0,0,0,.35)';
+  ctx.lineWidth=7.2;
+  ctx.beginPath();
+  ctx.moveTo(x0-ux*d,y0-uy*d);
+  ctx.lineTo(x0-ux*(d+420),y0-uy*(d+420));
+  ctx.stroke();
+  ctx.restore();
+
+  var shaftGrad=ctx.createLinearGradient(x0-ux*(d+9),y0-uy*(d+9),x0-ux*(d+230),y0-uy*(d+230));
+  shaftGrad.addColorStop(0,'#f5d79f');
+  shaftGrad.addColorStop(0.6,'#d8a45c');
+  shaftGrad.addColorStop(1,'#b5813d');
+
+  var buttGrad=ctx.createLinearGradient(x0-ux*(d+233),y0-uy*(d+233),x0-ux*(d+420),y0-uy*(d+420));
+  buttGrad.addColorStop(0,'#5b341a');
+  buttGrad.addColorStop(0.55,'#2a160b');
+  buttGrad.addColorStop(1,'#160b05');
+
+  ctx.lineCap='butt';
+  seg(0,4.5,4.2,'#3b9ed8');
+  seg(4.5,9.5,4.6,'#f7f5ef');
+  seg(9.5,230,5.0,shaftGrad);
+  seg(230,233.5,5.6,'#d9a441');
+  seg(233.5,408,7.2,buttGrad);
+  seg(408,410.5,7.5,'#d9a441');
+  seg(410.5,418,7.2,buttGrad);
+  ctx.lineCap='round';
+  seg(418,421,7.2,'#141416');
+}
+
+function draw(){
+  ctx.clearRect(0,0,TW,TH);
+
+  // 1. Bingkai Kayu Jati Hangat ala Timo
+  var wood=ctx.createLinearGradient(0,0,TW,TH);
+  wood.addColorStop(0,'#7c4724');
+  wood.addColorStop(0.5,'#562d13');
+  wood.addColorStop(1,'#3b1d0b');
+  ctx.fillStyle=wood;
+  ctx.beginPath();ctx.roundRect(0,0,TW,TH,32);ctx.fill();
+
+  // Garis bevel luar bingkai kayu
+  ctx.strokeStyle='rgba(255,220,180,.28)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(1.5,1.5,TW-3,TH-3,31);ctx.stroke();
+
+  // 2. Pelindung Sudut & Tengah Metalik Perak/Krom (ala Timo)
+  var trimCol=ctx.createLinearGradient(0,0,TW,TH);
+  trimCol.addColorStop(0,'#dce1e8');
+  trimCol.addColorStop(0.5,'#8e96a3');
+  trimCol.addColorStop(1,'#4d545e');
+  ctx.fillStyle=trimCol;
+  var csz=50;
+  // Kiri Atas
+  ctx.beginPath();ctx.moveTo(0,csz);ctx.lineTo(0,32);ctx.quadraticCurveTo(0,0,32,0);ctx.lineTo(csz,0);ctx.lineTo(csz,R-CW);ctx.lineTo(R-CW,R-CW);ctx.lineTo(R-CW,csz);ctx.closePath();ctx.fill();
+  // Kanan Atas
+  ctx.beginPath();ctx.moveTo(TW-csz,0);ctx.lineTo(TW-32,0);ctx.quadraticCurveTo(TW,0,TW,32);ctx.lineTo(TW,csz);ctx.lineTo(TW-(R-CW),csz);ctx.lineTo(TW-(R-CW),R-CW);ctx.lineTo(TW-csz,R-CW);ctx.closePath();ctx.fill();
+  // Kiri Bawah
+  ctx.beginPath();ctx.moveTo(0,TH-csz);ctx.lineTo(0,TH-32);ctx.quadraticCurveTo(0,TH,32,TH);ctx.lineTo(csz,TH);ctx.lineTo(csz,TH-(R-CW));ctx.lineTo(R-CW,TH-(R-CW));ctx.lineTo(R-CW,TH-csz);ctx.closePath();ctx.fill();
+  // Kanan Bawah
+  ctx.beginPath();ctx.moveTo(TW-csz,TH);ctx.lineTo(TW-32,TH);ctx.quadraticCurveTo(TW,TH,TW,TH-32);ctx.lineTo(TW,TH-csz);ctx.lineTo(TW-(R-CW),TH-csz);ctx.lineTo(TW-(R-CW),TH-(R-CW));ctx.lineTo(TW-csz,TH-(R-CW));ctx.closePath();ctx.fill();
+  // Pelat Metalik Lubang Tengah (sedikit lebih masuk ke arah rel tengah)
+  ctx.fillRect(2,R+my-32,R-CW-2,64);
+  ctx.fillRect(TW-(R-CW),R+my-32,R-CW-2,64);
+
+  // Garis tepi gelap pemisah antara logam & bingkai kayu
+  ctx.strokeStyle='rgba(20,22,26,.45)';ctx.lineWidth=1.2;
+  ctx.strokeRect(2.6,R+my-32,R-CW-2.6,64);
+  ctx.strokeRect(TW-(R-CW),R+my-32,R-CW-2.6,64);
+
+  // 3. Kain Meja (Tournament Blue Felt)
+  var g=ctx.createRadialGradient(TW/2,TH/2,50,TW/2,TH/2,520);
+  g.addColorStop(0,'#2ba3e0');g.addColorStop(1,'#126c9e');
+  ctx.fillStyle=g;
+  ctx.fillRect(R-CW,R-CW,W+2*CW,H+2*CW);
+
+  // Garis Head String & Titik Segitiga (Foot Spot & Head Spot)
+  ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(R,R+660);ctx.lineTo(R+W,R+660);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.3)';
+  ctx.beginPath();ctx.arc(R+W/2,R+660,3,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(R+W/2,R+215,3.2,0,7);ctx.fill();
+
+  // 4. Lubang Biliar (Pockets) dengan kedalaman & bibir kulit
+  pockets.forEach(function(pk){
+    var cx=pk.x+R,cy=pk.y+R,rr=pk.r;
+    // Bibir luar lubang (leather liner)
+    ctx.fillStyle='#191412';
+    ctx.beginPath();ctx.arc(cx,cy,rr+4.5,0,7);ctx.fill();
+    // Lubang dalam gelap
+    var g2=ctx.createRadialGradient(cx+3,cy+4,2,cx,cy,rr);
+    g2.addColorStop(0,'#000');g2.addColorStop(0.75,'#09090c');g2.addColorStop(1,'#1e1e24');
+    ctx.fillStyle=g2;
+    ctx.beginPath();ctx.arc(cx,cy,rr,0,7);ctx.fill();
+  });
+
+  // 5. Bayangan Cahaya Lampu Atas di Bawah Bibir Karet (Overhead Light Cushion Shadow)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(R-CW,R-CW,W+2*CW,H+2*CW);
+  ctx.clip();
+
+  // Bayangan lembut ke arah dalam kain dari semua sisi bantalan karet (seperti lampu gantung di atas meja)
+  var shCols=[
+    {ox:0,oy:5.5,blur:10,col:'rgba(0,14,28,.44)'},   // 0: Atas -> bayangan jatuh ke bawah
+    {ox:0,oy:-5.5,blur:10,col:'rgba(0,14,28,.44)'},  // 1: Bawah -> bayangan jatuh ke atas
+    {ox:5.5,oy:0,blur:10,col:'rgba(0,14,28,.42)'},   // 2: Kiri Atas -> bayangan jatuh ke kanan
+    {ox:5.5,oy:0,blur:10,col:'rgba(0,14,28,.42)'},   // 3: Kiri Bawah -> bayangan jatuh ke kanan
+    {ox:-5.5,oy:0,blur:10,col:'rgba(0,14,28,.42)'},  // 4: Kanan Atas -> bayangan jatuh ke kiri
+    {ox:-5.5,oy:0,blur:10,col:'rgba(0,14,28,.42)'}   // 5: Kanan Bawah -> bayangan jatuh ke kiri
+  ];
+  cushions.forEach(function(poly,idx){
+    var sh=shCols[idx];
+    ctx.save();
+    ctx.shadowColor=sh.col;
+    ctx.shadowBlur=sh.blur;
+    ctx.shadowOffsetX=sh.ox;
+    ctx.shadowOffsetY=sh.oy;
+    ctx.fillStyle='#187eb5';
+    ctx.beginPath();
+    poly.forEach(function(pt,i){i?ctx.lineTo(pt[0]+R,pt[1]+R):ctx.moveTo(pt[0]+R,pt[1]+R);});
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Lapisan ambient occlusion tipis tepat di lipatan bawah bibir pantul karet
+    ctx.save();
+    ctx.strokeStyle='rgba(0,12,24,.38)';
+    ctx.lineWidth=3.2;
+    ctx.beginPath();
+    ctx.moveTo(poly[0][0]+R+sh.ox*0.35,poly[0][1]+R+sh.oy*0.35);
+    ctx.lineTo(poly[3][0]+R+sh.ox*0.35,poly[3][1]+R+sh.oy*0.35);
+    ctx.lineTo(poly[2][0]+R+sh.ox*0.35,poly[2][1]+R+sh.oy*0.35);
+    ctx.lineTo(poly[1][0]+R+sh.ox*0.35,poly[1][1]+R+sh.oy*0.35);
+    ctx.stroke();
+    ctx.restore();
+
+    // Gradasi permukaan atas karet (lebih terang di bagian atas yang kena lampu, lebih gelap ke bibir bawah)
+    var cg=ctx.createLinearGradient(
+      poly[0][0]+R,poly[0][1]+R,
+      poly[3][0]+R,poly[3][1]+R
+    );
+    cg.addColorStop(0,'#1e8dc7');
+    cg.addColorStop(1,'#146c9c');
+    ctx.fillStyle=cg;
+    ctx.beginPath();
+    poly.forEach(function(pt,i){i?ctx.lineTo(pt[0]+R,pt[1]+R):ctx.moveTo(pt[0]+R,pt[1]+R);});
+    ctx.closePath();
+    ctx.fill();
+
+    // Highlight bibir pantul karet (facing edge) dengan sudut membulat natural
+    ctx.save();
+    ctx.lineJoin='round';
+    ctx.lineCap='round';
+    ctx.strokeStyle='#57bff2';
+    ctx.lineWidth=1.8;
+    ctx.beginPath();
+    ctx.moveTo(poly[0][0]+R,poly[0][1]+R);
+    ctx.lineTo(poly[3][0]+R,poly[3][1]+R);
+    ctx.lineTo(poly[2][0]+R,poly[2][1]+R);
+    ctx.lineTo(poly[1][0]+R,poly[1][1]+R);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Bayangan tepi bingkai kayu jatuh tipis ke atas permukaan karet
+  ctx.strokeStyle='rgba(12,6,2,.42)';
+  ctx.lineWidth=3;
+  ctx.strokeRect(R-CW+1,R-CW+1,W+2*CW-2,H+2*CW-2);
+  ctx.restore();
+
+  // 6. Titik Intan (Diamond Sights) di bingkai kayu
+  var diaPos=(R-CW)/2;
+  ctx.fillStyle='#f0e2c8';
+  for(var i=1;i<8;i++){
+    if(i===4)continue;
+    [diaPos,TW-diaPos].forEach(function(x){
+      var y=R+H*i/8;
+      ctx.beginPath();ctx.moveTo(x,y-3.5);ctx.lineTo(x+2.5,y);ctx.lineTo(x,y+3.5);ctx.lineTo(x-2.5,y);ctx.closePath();ctx.fill();
+    });
+  }
+  for(var i=1;i<4;i++){
+    [diaPos,TH-diaPos].forEach(function(y){
+      var x=R+W*i/4;
+      ctx.beginPath();ctx.moveTo(x-3.5,y);ctx.lineTo(x,y-2.5);ctx.lineTo(x+3.5,y);ctx.lineTo(x,y+2.5);ctx.closePath();ctx.fill();
+    });
+  }
+
+  // 7. Bola & Animasi Jatuh ke Lubang
+  balls.forEach(function(b){if(b.on)ball(b);});
+  falls=falls.filter(function(f){
+    f.t++;var k=f.t/12;if(k>=1)return false;
+    var o=f.b,sx0=o.x,sy0=o.y,px=f.x0+(f.hx-f.x0)*k,py=f.y0+(f.hy-f.y0)*k;
+    ctx.save();ctx.globalAlpha=1-k*0.75;ctx.translate(px+R,py+R);ctx.scale(1-k*0.5,1-k*0.5);ctx.translate(-(px+R),-(py+R));
+    o.x=px;o.y=py;ball(o);o.x=sx0;o.y=sy0;ctx.restore();return true;
+  });
+
+  if(!moving&&!done&&cue.on){if(!dragCue)aimLine();stick();}
+}
+function loop(){if(moving)step();if(vis>0){vis=Math.max(0,vis-0.2);knobUp();}draw();drawWheel();requestAnimationFrame(loop);}
+document.getElementById('reset').onclick=function(){
+  if(netMode==='online'){
+    if(myRole!==0){msg('Hanya P1 (pembuat room) yang bisa memulai ulang match online.');return;}
+    reset(true);
+    sendNet({
+      type:'initMatch',
+      balls:serializeBalls(),
+      turn:turn,
+      groups:groups.slice(),
+      inHand:inHand,
+      done:done,
+      msg:'Match direset oleh P1. Giliran P1 menembak.'
+    });
+  }else{
+    reset(false);
+  }
+};
+addEventListener('resize',fit);
+reset();fit();loop();
+})();
+</script>
+</body>
+</html>
