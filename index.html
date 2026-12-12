@@ -486,13 +486,13 @@ function bindConn(c){
       cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);
       cue.sp=data.sp;cue.spx=data.spx||0;cue.spy=data.spy||0;cue.elev=data.elev||0;
       var elevRad=(cue.elev||0)*Math.PI/180;
-      var hSp=data.sp*Math.cos(elevRad*0.55);
+      var hSp=data.sp*Math.cos(elevRad*0.85);
       cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;cue.z=0;cue.vz=0;
-      if(cue.elev>=15&&data.sp>10){
-        var elFactor=(cue.elev-12)/53;
-        var pwFactor=Math.min(1,data.sp/44);
-        cue.z=3.8+elFactor*3.2;
-        cue.vz=2.1+elFactor*pwFactor*2.4;
+      if(cue.elev>=15&&data.sp>10&&cue.spy>0.05){
+        var elFactor=Math.max(0,Math.min(1,(cue.elev-12)/63));
+        var pwFactor=Math.max(0,Math.min(1,data.sp/58));
+        cue.z=(3.8+elFactor*3.2)*pwFactor;
+        cue.vz=(2.1+elFactor*7.0)*pwFactor;
       }
       moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
       waitingEndState=true;
@@ -645,11 +645,11 @@ function shoot(p){
   spin={x:0,y:0};elev=0;drawSpin();drawElev();
   cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
   cue.z=0;cue.vz=0;
-  if(shotElev>=15&&v>10){
-    var elFactor=(shotElev-12)/53;
-    var pwFactor=Math.min(1,v/44);
-    cue.z=3.8+elFactor*3.2;
-    cue.vz=2.1+elFactor*pwFactor*2.4;
+  if(shotElev>=15&&v>10&&cue.spy>0.05){
+    var elFactor=Math.max(0,Math.min(1,(shotElev-12)/63));
+    var pwFactor=Math.max(0,Math.min(1,v/58));
+    cue.z=(3.8+elFactor*3.2)*pwFactor;
+    cue.vz=(2.1+elFactor*7.0)*pwFactor;
   }
   moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');beep(500,0.05,0.3,'square');
   if(netMode==='online'&&turn===myRole){
@@ -674,7 +674,7 @@ function drawElev(){
   var w=elevCv.width,h=elevCv.height,c=ectx;
   c.clearRect(0,0,w,h);
   var padT=26,padB=26,trackH=h-padT-padB,cx=w*0.5;
-  var frac=(elev||0)/65; // 0 (bawah, 0°) -> 1 (atas, 65°)
+  var frac=(elev||0)/75; // 0 (bawah, 0°) -> 1 (atas, 75°)
   // Jalur vertikal
   c.strokeStyle='rgba(255,255,255,.24)';c.lineWidth=6;c.lineCap='round';
   c.beginPath();c.moveTo(cx,padT);c.lineTo(cx,h-padB);c.stroke();
@@ -684,7 +684,7 @@ function drawElev(){
   c.beginPath();c.moveTo(cx,h-padB);c.lineTo(cx,ky);c.stroke();
   // Garis skala tiap 15°
   for(var deg=0;deg<=60;deg+=15){
-    var ty=(h-padB)-(deg/65)*trackH;
+    var ty=(h-padB)-(deg/75)*trackH;
     c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=1.5;
     c.beginPath();c.moveTo(cx-12,ty);c.lineTo(cx-6,ty);c.stroke();
   }
@@ -710,7 +710,7 @@ function setElev(e){
   var rel=1-((e.clientY-r.top)/r.height-padRatio)/(1-2*padRatio);
   rel=Math.max(0,Math.min(1,rel));
   if(rel<0.05)rel=0;
-  elev=Math.round(rel*65);
+  elev=Math.round(rel*75);
   drawElev();
 }
 var elevDrag=false;
@@ -838,7 +838,7 @@ function step(dtScale){
       if(b===cue&&!firstHit&&cue.spx){
         var spNow=Math.hypot(b.vx,b.vy);
         var curveFactor=Math.max(0.35,Math.min(1.45,22/(spNow+6)));
-        var masseBoost=1+((cue.elev||0)/65)*2.4;
+        var masseBoost=1+((cue.elev||0)/75)*2.4;
         var a=cue.spx*0.0024*curveFactor*masseBoost,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
         b.vy=b.vx*sn+b.vy*c;b.vx=vx;
       }
@@ -1065,7 +1065,7 @@ function aimLine(){
   ctx.lineWidth=invalidHit?2:1.6;
   ctx.beginPath();ctx.moveTo(cue.x+R,cue.y+R);ctx.lineTo(ex+R,ey+R);ctx.stroke();
   if(!invalidHit&&Math.abs(spin.x)>0.08){
-    var masseMul=1+((elev||0)/65)*2.2;
+    var masseMul=1+((elev||0)/75)*2.2;
     var curveAng=spin.x*0.24*masseMul,cx2=Math.cos(curveAng),sx2=Math.sin(curveAng);
     var cvx=ux*cx2-uy*sx2,cvy=ux*sx2+uy*cx2;
     var bendLen=Math.min(t*0.75,140);
