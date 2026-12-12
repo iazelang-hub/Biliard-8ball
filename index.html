@@ -392,13 +392,33 @@ function syncHudLabels(){
   }
 }
 function cleanupNet(){
+  clearConnTimer();
   netReady=false;waitingEndState=false;
   if(conn){try{conn.close();}catch(e){}conn=null;}
   if(peer){try{peer.destroy();}catch(e){}peer=null;}
 }
+var peerCfg={
+  config:{
+    iceServers:[
+      {urls:'stun:stun.l.google.com:19302'},
+      {urls:'stun:stun1.l.google.com:19302'},
+      {urls:'stun:stun2.l.google.com:19302'}
+    ]
+  }
+};
+var connTimer=null;
+function clearConnTimer(){if(connTimer){clearTimeout(connTimer);connTimer=null;}}
+
 function bindConn(c){
   conn=c;
+  clearConnTimer();
+  connTimer=setTimeout(function(){
+    if(!netReady){
+      setNetStatus('Koneksi P2P lambat/terblokir jaringan. Coba salah satu HP pakai Wi-Fi atau matikan VPN/DNS.');
+    }
+  },8000);
   conn.on('open',function(){
+    clearConnTimer();
     netReady=true;waitingEndState=false;
     setNetStatus('Terhubung! Kamu bermain sebagai P'+(myRole+1)+'.');
     netModal.classList.remove('on');
@@ -496,7 +516,7 @@ document.getElementById('btn-create').addEventListener('click',function(){
   var code=genRoomCode();
   var fullId='IAZ8B-'+code;
   setNetStatus('Membuat room '+code+'...');
-  peer=new Peer(fullId);
+  peer=new Peer(fullId,peerCfg);
   peer.on('open',function(){
     myRoomCodeEl.textContent=code;
     roomCreatedBox.style.display='flex';
@@ -517,7 +537,7 @@ document.getElementById('btn-join').addEventListener('click',function(){
   netMode='online';myRole=1;
   roomCreatedBox.style.display='none';
   setNetStatus('Menghubungkan ke room '+raw+'...');
-  peer=new Peer();
+  peer=new Peer(peerCfg);
   peer.on('open',function(){
     var c=peer.connect('IAZ8B-'+raw,{reliable:true});
     bindConn(c);
