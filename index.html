@@ -24,8 +24,14 @@ canvas{display:block;touch-action:none}
 #sp{width:38px;height:38px;cursor:pointer}
 #mid{display:flex;flex-direction:column;gap:6px;align-items:center}
 #aw{width:34px;touch-action:none}
-#big{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#big{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #big.on{display:flex}
+.sp-modal-row{display:flex;align-items:center;justify-content:center;gap:16px}
+.elev-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;color:#f6efe2;font-size:12px}
+#elev-cv{width:46px;height:min(54vw,210px);touch-action:none;cursor:pointer}
+#elev-val{font-weight:bold;font-size:13px;color:#f5d79f}
+#sp-wrap{position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center}
+#elev-badge{position:absolute;top:-5px;right:-4px;background:#d9a441;color:#1b1209;font-size:9px;font-weight:bold;padding:1px 4px;border-radius:6px;pointer-events:none;display:none}
 #net-bar{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
 .pill-btn{font:inherit;font-size:12px;padding:5px 11px;border-radius:999px;background:rgba(120,105,88,.18);color:var(--ink);border:1px solid rgba(120,105,88,.35);cursor:pointer}
 .pill-btn.active{background:var(--btn);color:var(--btn-ink);border-color:transparent}
@@ -70,12 +76,22 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
       <div id="tb1" class="target-box"></div>
     </div>
     <div id="side-bottom">
-      <div id="side-top"><canvas id="sp" width="112" height="112"></canvas><span>Efek</span></div>
+      <div id="side-top"><div id="sp-wrap"><canvas id="sp" width="112" height="112"></canvas><span id="elev-badge">0°</span></div><span>Efek</span></div>
       <canvas id="aw"></canvas>
     </div>
   </div>
 </div>
-<div id="big"><canvas id="bsp" width="600" height="600"></canvas><button id="bok">Selesai</button></div>
+<div id="big">
+  <div class="sp-modal-row">
+    <canvas id="bsp" width="600" height="600"></canvas>
+    <div class="elev-wrap">
+      <span>Sudut</span>
+      <canvas id="elev-cv" width="110" height="500"></canvas>
+      <span id="elev-val">0°</span>
+    </div>
+  </div>
+  <button id="bok">Selesai</button>
+</div>
 <div class="row"><span id="msg"></span><button id="net-open" class="pill-btn">Online</button><button id="reset">Main lagi</button></div>
 <div id="net-modal">
   <div class="net-card">
@@ -170,7 +186,8 @@ var falls=[];
 var SPIN_RATIO=5/14;   // 0.357 pada efek penuh (titik merah di tepi); efek setengah = setengahnya
 var SPIN_ACC=0.24;     // percepatan bola putih saat "menggigit" kain (px/frame^2), dari gesekan luncur kain ~0.2 -> makin kuat efek, makin lama meluncur
 var aw=document.getElementById('aw'),awc=aw.getContext('2d'),big=document.getElementById('big'),bsp=document.getElementById('bsp'),bctx=bsp.getContext('2d');
-var balls,cue,turn,groups,ang,power,spin,moving,done,inHand,firstHit,railBeforeEight,potted,scratch,dragAim,dragCue,sliding,lastX,lastA,tapX,tapY,moved;
+var elevCv=document.getElementById('elev-cv'),ectx=elevCv.getContext('2d'),elevValEl=document.getElementById('elev-val'),elevBadgeEl=document.getElementById('elev-badge');
+var balls,cue,turn,groups,ang,power,spin,elev,moving,done,inHand,firstHit,railBeforeEight,potted,scratch,dragAim,dragCue,sliding,lastX,lastA,tapX,tapY,moved;
 
 var AC=null;
 function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();}
@@ -458,21 +475,29 @@ function bindConn(c){
       falls=[];moving=false;done=!!data.done;inHand=!!data.inHand;
       turn=typeof data.turn==='number'?data.turn:0;
       groups=Array.isArray(data.groups)?data.groups.slice(0,2):[null,null];
-      ang=-Math.PI/2;power=0;spin={x:0,y:0};
+      ang=-Math.PI/2;power=0;spin={x:0,y:0};elev=0;
       if(data.msg)msg(data.msg);
-      hud();drawSpin();knobUp();
+      hud();drawSpin();drawElev();knobUp();
     }else if(data.type==='remoteShot'){
       applyBallsSnapshot(data.balls);
       falls=[];
       ang=data.ang;power=0;
-      spin={x:0,y:0};
+      spin={x:0,y:0};elev=0;
       cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);
-      cue.sp=data.sp;cue.spx=data.spx||0;cue.spy=data.spy||0;
-      cue.vx=cue.dx*data.sp;cue.vy=cue.dy*data.sp;cue.pk=null;
+      cue.sp=data.sp;cue.spx=data.spx||0;cue.spy=data.spy||0;cue.elev=data.elev||0;
+      var elevRad=(cue.elev||0)*Math.PI/180;
+      var hSp=data.sp*Math.cos(elevRad*0.55);
+      cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;cue.z=0;cue.vz=0;
+      if(cue.elev>=15&&data.sp>10){
+        var elFactor=(cue.elev-12)/53;
+        var pwFactor=Math.min(1,data.sp/44);
+        cue.z=3.8+elFactor*3.2;
+        cue.vz=2.1+elFactor*pwFactor*2.4;
+      }
       moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
       waitingEndState=true;
       msg('P'+(turn+1)+' sedang menembak...');
-      drawSpin();knobUp();beep(500,0.05,0.3,'square');
+      drawSpin();drawElev();knobUp();beep(500,0.05,0.3,'square');
     }else if(data.type==='endState'){
       applyBallsSnapshot(data.balls);
       moving=false;waitingEndState=false;
@@ -480,9 +505,9 @@ function bindConn(c){
       turn=typeof data.turn==='number'?data.turn:0;
       inHand=!!data.inHand;
       done=!!data.done;
-      power=0;spin={x:0,y:0};
+      power=0;spin={x:0,y:0};elev=0;
       if(data.msg)msg(data.msg);
-      hud();drawSpin();knobUp();
+      hud();drawSpin();drawElev();knobUp();
     }else if(data.type==='cueMove'){
       if(inHand&&cue){
         cue.x=data.x;cue.y=data.y;
@@ -561,15 +586,15 @@ document.getElementById('btn-join').addEventListener('click',function(){
 });
 
 function reset(fromHostSync){
-  balls=[];falls=[];groups=[null,null];turn=0;ang=-Math.PI/2;power=0;spin={x:0,y:0};
+  balls=[];falls=[];groups=[null,null];turn=0;ang=-Math.PI/2;power=0;spin={x:0,y:0};elev=0;
   moving=false;done=false;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
-  cue={x:W/2,y:660,vx:0,vy:0,n:0,on:true,dx:0,dy:-1,sp:0,M:newM()};balls.push(cue);
+  cue={x:W/2,y:660,vx:0,vy:0,z:0,vz:0,elev:0,n:0,on:true,dx:0,dy:-1,sp:0,M:newM()};balls.push(cue);
   var d=BR*2+0.5,k=0;
   var nums=[1,2,3,4,5,6,7,9,10,11,12,13,14,15].sort(function(){return Math.random()-0.5});
   nums.splice(4,0,8);
   for(var r=0;r<5;r++)for(var i=0;i<=r;i++)
     balls.push({x:W/2+(i-r/2)*d,y:215-r*d*0.866,vx:0,vy:0,n:nums[k++],on:true,M:newM()});
-  hud();drawSpin();knobUp();
+  hud();drawSpin();drawElev();knobUp();
   msg('Bidik & tarik stik kiri. Jangan sentuh bola lawan; saat giliran bola 8, wajib di-ban lewat karet.');
 }
 
@@ -613,7 +638,19 @@ pw.addEventListener('pointerup',function(){
 });
 function shoot(p){
   var v=p*(20+38*p);
-  cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;spin={x:0,y:0};drawSpin();cue.vx=cue.dx*v;cue.vy=cue.dy*v;cue.pk=null;
+  var shotElev=elev||0;
+  var elevRad=shotElev*Math.PI/180;
+  var hSp=v*Math.cos(elevRad*0.85);
+  cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;cue.elev=shotElev;
+  spin={x:0,y:0};elev=0;drawSpin();drawElev();
+  cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
+  cue.z=0;cue.vz=0;
+  if(shotElev>=15&&v>10){
+    var elFactor=(shotElev-12)/53;
+    var pwFactor=Math.min(1,v/44);
+    cue.z=3.8+elFactor*3.2;
+    cue.vz=2.1+elFactor*pwFactor*2.4;
+  }
   moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');beep(500,0.05,0.3,'square');
   if(netMode==='online'&&turn===myRole){
     sendNet({
@@ -622,7 +659,8 @@ function shoot(p){
       ang:ang,
       sp:v,
       spx:cue.spx,
-      spy:cue.spy
+      spy:cue.spy,
+      elev:shotElev
     });
   }
 }
@@ -632,12 +670,61 @@ function setSp(e){
   else if(l>1){x/=l;y/=l;}
   spin.x=x;spin.y=y;drawSpin();
 }
-spc.addEventListener('click',function(){if(!moving&&!done){big.className='on';drawSpin();}});
+function drawElev(){
+  var w=elevCv.width,h=elevCv.height,c=ectx;
+  c.clearRect(0,0,w,h);
+  var padT=26,padB=26,trackH=h-padT-padB,cx=w*0.5;
+  var frac=(elev||0)/65; // 0 (bawah, 0°) -> 1 (atas, 65°)
+  // Jalur vertikal
+  c.strokeStyle='rgba(255,255,255,.24)';c.lineWidth=6;c.lineCap='round';
+  c.beginPath();c.moveTo(cx,padT);c.lineTo(cx,h-padB);c.stroke();
+  // Isian aktif dari bawah ke posisi sudut
+  var ky=(h-padB)-frac*trackH;
+  c.strokeStyle='#d9a441';c.lineWidth=6;
+  c.beginPath();c.moveTo(cx,h-padB);c.lineTo(cx,ky);c.stroke();
+  // Garis skala tiap 15°
+  for(var deg=0;deg<=60;deg+=15){
+    var ty=(h-padB)-(deg/65)*trackH;
+    c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=1.5;
+    c.beginPath();c.moveTo(cx-12,ty);c.lineTo(cx-6,ty);c.stroke();
+  }
+  // Ikon miniatur kemiringan stik di sebelah kiri knob
+  var rad=(elev||0)*Math.PI/180;
+  var len=26,sx0=cx+10,sy0=ky+4;
+  c.strokeStyle='#f5d79f';c.lineWidth=3.2;c.lineCap='round';
+  c.beginPath();c.moveTo(sx0,sy0);c.lineTo(sx0+Math.cos(rad)*len,sy0-Math.sin(rad)*len);c.stroke();
+  // Knob geser
+  c.fillStyle='#d94a3a';c.beginPath();c.arc(cx,ky,13,0,7);c.fill();
+  c.strokeStyle='#fff';c.lineWidth=2.5;c.stroke();
+
+  var degInt=Math.round(elev||0);
+  if(elevValEl)elevValEl.textContent=degInt+'°';
+  if(elevBadgeEl){
+    if(degInt>0){elevBadgeEl.style.display='block';elevBadgeEl.textContent=degInt+'°';}
+    else{elevBadgeEl.style.display='none';}
+  }
+}
+function setElev(e){
+  var r=elevCv.getBoundingClientRect();
+  var padRatio=26/500;
+  var rel=1-((e.clientY-r.top)/r.height-padRatio)/(1-2*padRatio);
+  rel=Math.max(0,Math.min(1,rel));
+  if(rel<0.05)rel=0;
+  elev=Math.round(rel*65);
+  drawElev();
+}
+var elevDrag=false;
+elevCv.addEventListener('pointerdown',function(e){e.stopPropagation();elevCv.setPointerCapture(e.pointerId);elevDrag=true;setElev(e);});
+elevCv.addEventListener('pointermove',function(e){if(elevDrag)setElev(e);});
+elevCv.addEventListener('pointerup',function(){elevDrag=false;});
+
+spc.addEventListener('click',function(){if(!moving&&!done){big.className='on';drawSpin();drawElev();}});
 var spDrag=false;
-bsp.addEventListener('pointerdown',function(e){bsp.setPointerCapture(e.pointerId);spDrag=true;setSp(e);});
+bsp.addEventListener('pointerdown',function(e){e.stopPropagation();bsp.setPointerCapture(e.pointerId);spDrag=true;setSp(e);});
 bsp.addEventListener('pointermove',function(e){if(spDrag)setSp(e);});
 bsp.addEventListener('pointerup',function(){spDrag=false;});
-big.addEventListener('click',function(e){if(e.target!==bsp)big.className='';});
+document.getElementById('bok').addEventListener('click',function(){big.className='';});
+big.addEventListener('click',function(e){if(e.target===big)big.className='';});
 var wDrag=false,wx=0,wt=0,wv=0,wpos=0;
 aw.addEventListener('pointerdown',function(e){if(!canAct())return;aw.setPointerCapture(e.pointerId);wDrag=true;wx=e.clientY;wt=e.timeStamp;wv=0;});
 aw.addEventListener('pointermove',function(e){if(wDrag){var dy=e.clientY-wx,dt=Math.max(4,e.timeStamp-wt);wv=wv*0.6+Math.abs(dy)/dt*0.4;ang+=dy*0.0004*(1+Math.min(8,wv*6));wpos+=dy;wx=e.clientY;wt=e.timeStamp;}});
@@ -692,7 +779,18 @@ function collideWall(b,w){
       var rest=w.jaw?0.72:0.84;
       b.vx-=(1+rest)*vn*nx;
       b.vy-=(1+rest)*vn*ny;
-      if(b===cue&&!firstHit)railBeforeEight=true;
+      if(b===cue){
+        if(!firstHit)railBeforeEight=true;
+        // Efek kanan/kiri (sidespin) saat memantul di karet (running / check english)
+        if(Math.abs(cue.spx)>0.05){
+          var tx=ny,ty=-nx;
+          var sideKick=cue.spx*Math.abs(vn)*0.34;
+          b.vx+=tx*sideKick;
+          b.vy+=ty*sideKick;
+          // Sebagian spin terpakai saat menggesek karet, sisanya tetap aktif untuk pantulan berikutnya
+          cue.spx*=0.55;
+        }
+      }
       thud(vn);
     }
   }
@@ -725,13 +823,23 @@ function step(dtScale){
     cue.pk.x-=cue.pk.x*fr;cue.pk.y-=cue.pk.y*fr;cue.pk.t-=dt;
     if(cue.pk.t<=0.001)cue.pk=null;
   }
+  if(cue&&cue.on&&((cue.z||0)>0||(cue.vz||0)>0)){
+    var grav=0.72*dt;
+    cue.vz=(cue.vz||0)-grav;
+    cue.z=(cue.z||0)+cue.vz*dt;
+    if(cue.z<=0){
+      cue.z=0;
+      cue.vz=0;
+    }
+  }
   for(var s=0;s<N;s++){
     for(var i=0;i<balls.length;i++){
       var b=balls[i];if(!b.on)continue;
       if(b===cue&&!firstHit&&cue.spx){
         var spNow=Math.hypot(b.vx,b.vy);
-        var curveFactor=Math.max(0.35,Math.min(1.35,22/(spNow+6)));
-        var a=cue.spx*0.0024*curveFactor,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
+        var curveFactor=Math.max(0.35,Math.min(1.45,22/(spNow+6)));
+        var masseBoost=1+((cue.elev||0)/65)*2.4;
+        var a=cue.spx*0.0024*curveFactor*masseBoost,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
         b.vy=b.vx*sn+b.vy*c;b.vx=vx;
       }
       b.x+=(b.vx*dt)/N;b.y+=(b.vy*dt)/N;
@@ -741,6 +849,8 @@ function step(dtScale){
       for(var p=0;p<6;p++){
         var pk=pockets[p];
         var pd=Math.hypot(b.x-pk.x,b.y-pk.y);
+        // bola yang sedang melompat cukup tinggi di udara melewati atas lubang
+        if((b.z||0)>6.5)continue;
         // jatuh kalau pusat bola masuk area lubang; bola yang sudah pelan di bibir lubang juga ikut jatuh
         if(pd<pk.sr||(pd<pk.sr+8&&Math.hypot(b.vx,b.vy)<1.5)){
           sink(b,p);fell=true;break;
@@ -771,6 +881,7 @@ function step(dtScale){
       var a=balls[i];if(!a.on)continue;
       for(var j=i+1;j<balls.length;j++){
         var c=balls[j];if(!c.on)continue;
+        if((a===cue&&(a.z||0)>BR*0.55)||(c===cue&&(c.z||0)>BR*0.55))continue;
         var dx=c.x-a.x,dy=c.y-a.y,dd=Math.hypot(dx,dy);
         if(dd<BR*2&&dd>0){
           var nx=dx/dd,ny=dy/dd,ov=BR*2-dd;
@@ -804,7 +915,7 @@ function step(dtScale){
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
     }
   });
-  if(cue&&cue.pk&&cue.on)any=true;
+  if(cue&&cue.on&&(cue.pk||(cue.z||0)>0||Math.abs(cue.vz||0)>0.05))any=true;
   if(!any&&moving){
     moving=false;
     if(netMode==='local'){
@@ -879,8 +990,12 @@ var SS=48;
 var CR=COL.map(function(h){return [parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)];});
 function ball(b){
   var x=b.x+R,y=b.y+R,M=b.M,S=SS,isC=b===cue,n=b.n,st=!isC&&n>8;
+  var z=isC?(b.z||0):0;
   var base=(isC||st)?[244,241,234]:(n===8?[23,23,27]:CR[n-1]),band=st?CR[n-9]:null;
-  ctx.fillStyle='rgba(0,0,0,.38)';ctx.beginPath();ctx.arc(x+2,y+2.8,BR,0,7);ctx.fill();
+  var shAlpha=Math.max(0.24,0.38-z*0.012);
+  var shRad=Math.max(BR*0.82,BR-z*0.14);
+  ctx.fillStyle='rgba(0,0,0,'+shAlpha.toFixed(3)+')';
+  ctx.beginPath();ctx.arc(x+2+z*0.45,y+2.8+z*0.55,shRad,0,7);ctx.fill();
   var dirty=!b.sc||b.sS!==S||b.dirty,d,bc,im;
   if(dirty){b.sc=b.sc||document.createElement('canvas');b.sc.width=b.sc.height=S;b.sS=S;b.dirty=false;bc=b.sc.getContext('2d');im=bc.createImageData(S,S);d=im.data;}
   if(dirty)for(var py=0;py<S;py++)for(var px=0;px<S;px++){
@@ -895,7 +1010,15 @@ function ball(b){
     d[o]=Math.min(255,c[0]*lt+sp);d[o+1]=Math.min(255,c[1]*lt+sp);d[o+2]=Math.min(255,c[2]*lt+sp);
     d[o+3]=Math.min(255,(1-Math.sqrt(r2))*S*128);
   }
-  if(dirty)bc.putImageData(im,0,0);ctx.drawImage(b.sc,x-BR,y-BR,BR*2,BR*2);
+  if(dirty)bc.putImageData(im,0,0);
+  if(z>0.05){
+    var liftSc=1+Math.min(0.14,z*0.011);
+    ctx.save();ctx.translate(x,y);ctx.scale(liftSc,liftSc);ctx.translate(-x,-y);
+    ctx.drawImage(b.sc,x-BR,y-BR,BR*2,BR*2);
+    ctx.restore();
+  }else{
+    ctx.drawImage(b.sc,x-BR,y-BR,BR*2,BR*2);
+  }
   if(!isC)[1,-1].forEach(function(sg){
     var vz=M[8]*sg;
     if(vz>0.4){ctx.fillStyle='#111';ctx.font='bold '+(BR*0.66*vz)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,x+M[2]*sg*BR*0.85,y+M[5]*sg*BR*0.85+0.5);}
@@ -942,7 +1065,8 @@ function aimLine(){
   ctx.lineWidth=invalidHit?2:1.6;
   ctx.beginPath();ctx.moveTo(cue.x+R,cue.y+R);ctx.lineTo(ex+R,ey+R);ctx.stroke();
   if(!invalidHit&&Math.abs(spin.x)>0.08){
-    var curveAng=spin.x*0.24,cx2=Math.cos(curveAng),sx2=Math.sin(curveAng);
+    var masseMul=1+((elev||0)/65)*2.2;
+    var curveAng=spin.x*0.24*masseMul,cx2=Math.cos(curveAng),sx2=Math.sin(curveAng);
     var cvx=ux*cx2-uy*sx2,cvy=ux*sx2+uy*cx2;
     var bendLen=Math.min(t*0.75,140);
     ctx.save();
@@ -978,11 +1102,21 @@ function aimLine(){
     var rx=ux-2*vn*hitW.nx,ry=uy-2*vn*hitW.ny;
     ctx.strokeStyle='rgba(255,255,255,.45)';
     ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+rx*55,ey+R+ry*55);ctx.stroke();
+    if(Math.abs(spin.x)>0.08){
+      var tx=hitW.ny,ty=-hitW.nx;
+      var sk=spin.x*Math.abs(vn)*0.34;
+      var erx=rx+tx*sk,ery=ry+ty*sk,erl=Math.hypot(erx,ery)||1;
+      ctx.save();ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(255,225,150,.85)';ctx.lineWidth=1.6;
+      ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+(erx/erl)*60,ey+R+(ery/erl)*60);ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 
 function stick(){
   var ux=Math.cos(ang),uy=Math.sin(ang),d=BR+4+power*70;
+  var elevScale=Math.cos(((elev||0)*Math.PI/180)*0.85);
+  var sLen=420*elevScale;
   var x0=cue.x+R,y0=cue.y+R;
   function seg(a,b,w,stroke){
     ctx.strokeStyle=stroke;ctx.lineWidth=w;
@@ -1001,30 +1135,31 @@ function stick(){
   ctx.lineWidth=7.2;
   ctx.beginPath();
   ctx.moveTo(x0-ux*d,y0-uy*d);
-  ctx.lineTo(x0-ux*(d+420),y0-uy*(d+420));
+  ctx.lineTo(x0-ux*(d+sLen),y0-uy*(d+sLen));
   ctx.stroke();
   ctx.restore();
 
-  var shaftGrad=ctx.createLinearGradient(x0-ux*(d+9),y0-uy*(d+9),x0-ux*(d+230),y0-uy*(d+230));
+  var p1=9.5*elevScale,p2=230*elevScale,p3=233.5*elevScale,p4=408*elevScale,p5=410.5*elevScale,p6=418*elevScale,p7=421*elevScale;
+  var shaftGrad=ctx.createLinearGradient(x0-ux*(d+p1),y0-uy*(d+p1),x0-ux*(d+p2),y0-uy*(d+p2));
   shaftGrad.addColorStop(0,'#f5d79f');
   shaftGrad.addColorStop(0.6,'#d8a45c');
   shaftGrad.addColorStop(1,'#b5813d');
 
-  var buttGrad=ctx.createLinearGradient(x0-ux*(d+233),y0-uy*(d+233),x0-ux*(d+420),y0-uy*(d+420));
+  var buttGrad=ctx.createLinearGradient(x0-ux*(d+p3),y0-uy*(d+p3),x0-ux*(d+p7),y0-uy*(d+p7));
   buttGrad.addColorStop(0,'#5b341a');
   buttGrad.addColorStop(0.55,'#2a160b');
   buttGrad.addColorStop(1,'#160b05');
 
   ctx.lineCap='butt';
-  seg(0,4.5,4.2,'#3b9ed8');
-  seg(4.5,9.5,4.6,'#f7f5ef');
-  seg(9.5,230,5.0,shaftGrad);
-  seg(230,233.5,5.6,'#d9a441');
-  seg(233.5,408,7.2,buttGrad);
-  seg(408,410.5,7.5,'#d9a441');
-  seg(410.5,418,7.2,buttGrad);
+  seg(0,4.5*elevScale,4.2,'#3b9ed8');
+  seg(4.5*elevScale,p1,4.6,'#f7f5ef');
+  seg(p1,p2,5.0,shaftGrad);
+  seg(p2,p3,5.6,'#d9a441');
+  seg(p3,p4,7.2,buttGrad);
+  seg(p4,p5,7.5,'#d9a441');
+  seg(p5,p6,7.2,buttGrad);
   ctx.lineCap='round';
-  seg(418,421,7.2,'#141416');
+  seg(p6,p7,7.2,'#141416');
 }
 
 function draw(){
