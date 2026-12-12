@@ -111,14 +111,21 @@ var pel=[document.getElementById('p0'),document.getElementById('p1')];
 var tbel=[document.getElementById('tb0'),document.getElementById('tb1')];
 
 // Koordinat 6 lubang standar turnamen WPA (rasio bukaan sudut ~2.02x & tengah ~2.22x diameter bola)
+// r = radius lubang yang digambar, sr = radius "tertelan": kalau pusat bola masuk area ini, bola jatuh.
+// sr sengaja sedikit lebih besar dari r supaya bola yang sudah separuh melewati bibir lubang benar-benar jatuh.
 var pockets=[
-  {x:-2.5,y:-2.5,r:17.5,corner:true},
-  {x:W+2.5,y:-2.5,r:17.5,corner:true},
-  {x:-2.5,y:H+2.5,r:17.5,corner:true},
-  {x:W+2.5,y:H+2.5,r:17.5,corner:true},
-  {x:-19.5,y:H/2,r:17.0,corner:false},
-  {x:W+19.5,y:H/2,r:17.0,corner:false}
+  {x:-2.5,y:-2.5,r:17.5,sr:24,corner:true},
+  {x:W+2.5,y:-2.5,r:17.5,sr:24,corner:true},
+  {x:-2.5,y:H+2.5,r:17.5,sr:24,corner:true},
+  {x:W+2.5,y:H+2.5,r:17.5,sr:24,corner:true},
+  {x:-19.5,y:H/2,r:17.0,sr:24,corner:false},
+  {x:W+19.5,y:H/2,r:17.0,sr:24,corner:false}
 ];
+function nearestPocket(b){
+  var bi=0,bd=1e9;
+  for(var p=0;p<6;p++){var d=Math.hypot(b.x-pockets[p].x,b.y-pockets[p].y);if(d<bd){bd=d;bi=p;}}
+  return {i:bi,d:bd};
+}
 
 // Geometri bantalan karet (cushion) & corong miring (jaws) proporsi turnamen WPA
 var CW=16;     // ketebalan bantalan karet
@@ -156,6 +163,8 @@ cushions.forEach(function(poly){
 });
 
 var falls=[];
+var SPIN_EXP=0.75,SPIN_DRAW=0.45,SPIN_FOLLOW=0.36; // kekuatan efek mundur/maju: naikkan SPIN_DRAW/SPIN_FOLLOW = lebih terasa; SPIN_EXP lebih kecil = tembakan pelan makin terasa
+var SPIN_RAMP=8;                      // dorongan efek dilepas bertahap selama ~8 frame (terasa seperti "gigitan")
 var aw=document.getElementById('aw'),awc=aw.getContext('2d'),big=document.getElementById('big'),bsp=document.getElementById('bsp'),bctx=bsp.getContext('2d');
 var balls,cue,turn,groups,ang,power,spin,moving,done,inHand,firstHit,railBeforeEight,potted,scratch,dragAim,dragCue,sliding,lastX,lastA,tapX,tapY,moved;
 
@@ -455,7 +464,7 @@ function bindConn(c){
       spin={x:0,y:0};
       cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);
       cue.sp=data.sp;cue.spx=data.spx||0;cue.spy=data.spy||0;
-      cue.vx=cue.dx*data.sp;cue.vy=cue.dy*data.sp;
+      cue.vx=cue.dx*data.sp;cue.vy=cue.dy*data.sp;cue.pk=null;
       moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
       waitingEndState=true;
       msg('P'+(turn+1)+' sedang menembak...');
@@ -600,7 +609,7 @@ pw.addEventListener('pointerup',function(){
 });
 function shoot(p){
   var v=p*(20+38*p);
-  cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;spin={x:0,y:0};drawSpin();cue.vx=cue.dx*v;cue.vy=cue.dy*v;
+  cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;spin={x:0,y:0};drawSpin();cue.vx=cue.dx*v;cue.vy=cue.dy*v;cue.pk=null;
   moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');beep(500,0.05,0.3,'square');
   if(netMode==='online'&&turn===myRole){
     sendNet({
@@ -685,9 +694,34 @@ function collideWall(b,w){
   }
 }
 
+// Efek atas/bawah. spin.y < 0 = topspin (bola putih MAJU / follow), spin.y > 0 = backspin (MUNDUR / draw).
+// Mengembalikan dorongan bertanda searah bidikan awal (px/frame): + maju, - mundur.
+// Dibatasi agar pukulan keras tidak melempar bola putih berkali-kali keliling meja.
+function cueSpinKick(sy,vP){
+  // Sebanding dengan kecepatan bola putih saat menabrak: tembakan keras = tarik/maju jauh, pelan = sedikit.
+  // (Kecepatan saat menabrak sudah ikut berkurang kalau jaraknya jauh, jadi efek memudar seiring jarak, seperti aslinya.)
+  var k=-sy*Math.pow(vP,SPIN_EXP)*(sy<0?SPIN_FOLLOW:SPIN_DRAW);
+  return Math.max(-12,Math.min(12,k));
+}
+function applyCueSpin(pvx,pvy){
+  var sy=cue.spy||0,vP=Math.hypot(pvx,pvy);
+  if(Math.abs(sy)<0.05||vP<0.5)return;
+  var kick=cueSpinKick(sy,vP);
+  // Searah garis bidikan awal (bukan arah pantulan), persis seperti fisika biliar:
+  // topspin menarik bola putih mengikuti ke depan, backspin menariknya kembali.
+  // Dilepas bertahap (bukan sentakan instan): bola putih sempat "menggigit" lalu mundur / lanjut maju.
+  cue.pk={x:pvx/vP*kick,y:pvy/vP*kick,t:SPIN_RAMP};
+}
+
 function step(dtScale){
   var dt=Math.max(0.25,Math.min(1.35,dtScale||1));
   var N=8;balls.forEach(function(b){b.px=b.x;b.py=b.y;});
+  if(cue&&cue.pk&&cue.on){
+    var fr=Math.min(1,dt/cue.pk.t);
+    cue.vx+=cue.pk.x*fr;cue.vy+=cue.pk.y*fr;
+    cue.pk.x-=cue.pk.x*fr;cue.pk.y-=cue.pk.y*fr;cue.pk.t-=dt;
+    if(cue.pk.t<=0.001)cue.pk=null;
+  }
   for(var s=0;s<N;s++){
     for(var i=0;i<balls.length;i++){
       var b=balls[i];if(!b.on)continue;
@@ -703,7 +737,9 @@ function step(dtScale){
       var fell=false;
       for(var p=0;p<6;p++){
         var pk=pockets[p];
-        if(Math.hypot(b.x-pk.x,b.y-pk.y)<pk.r){
+        var pd=Math.hypot(b.x-pk.x,b.y-pk.y);
+        // jatuh kalau pusat bola masuk area lubang; bola yang sudah pelan di bibir lubang juga ikut jatuh
+        if(pd<pk.sr||(pd<pk.sr+8&&Math.hypot(b.vx,b.vy)<1.5)){
           sink(b,p);fell=true;break;
         }
       }
@@ -714,11 +750,19 @@ function step(dtScale){
         collideWall(b,walls[w]);
       }
 
-      // Batas pengaman: cegah bola terlempar menembus bantalan ke bingkai kayu
-      if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*0.6;}
-      if(b.x>W-BR){b.x=W-BR;b.vx=-Math.abs(b.vx)*0.6;}
-      if(b.y<BR){b.y=BR;b.vy=Math.abs(b.vy)*0.6;}
-      if(b.y>H-BR){b.y=H-BR;b.vy=-Math.abs(b.vy)*0.6;}
+      // Batas pengaman: cegah bola menembus bantalan ke bingkai kayu.
+      // PENTING: tidak berlaku di sekitar mulut lubang, kalau tidak pusat bola tidak bisa
+      // pernah mencapai area lubang (itu penyebab bola tidak bisa masuk).
+      var np=nearestPocket(b);
+      if(np.d>56){
+        if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*0.6;}
+        if(b.x>W-BR){b.x=W-BR;b.vx=-Math.abs(b.vx)*0.6;}
+        if(b.y<BR){b.y=BR;b.vy=Math.abs(b.vy)*0.6;}
+        if(b.y>H-BR){b.y=H-BR;b.vy=-Math.abs(b.vy)*0.6;}
+      }else if(b.x<-4||b.x>W+4||b.y<-4||b.y>H+4){
+        // Jaring pengaman: kalau bola entah bagaimana lolos keluar meja, anggap masuk lubang terdekat
+        sink(b,np.i);continue;
+      }
     }
     for(var i=0;i<balls.length;i++){
       var a=balls[i];if(!a.on)continue;
@@ -730,15 +774,12 @@ function step(dtScale){
           a.x-=nx*ov/2;a.y-=ny*ov/2;c.x+=nx*ov/2;c.y+=ny*ov/2;
           var rel=(a.vx-c.vx)*nx+(a.vy-c.vy)*ny;
           if(rel>0){
+            var firstCueHit=!firstHit&&(a===cue||c===cue);
+            var pvx=cue.vx,pvy=cue.vy; // kecepatan bola putih SEBELUM tumbukan (arah bidikan sebenarnya)
             a.vx-=rel*nx;a.vy-=rel*ny;c.vx+=rel*nx;c.vy+=rel*ny;tick(rel);
-            if(!firstHit&&(a===cue||c===cue)){
+            if(firstCueHit){
               firstHit=a===cue?c:a;
-              // cue.spy < 0: topspin (follow/maju), cue.spy > 0: backspin (draw/tarik mundur)
-              var dirX=cue.vx,dirY=cue.vy,dl=Math.hypot(dirX,dirY)||1;
-              dirX/=dl;dirY/=dl;
-              var followBoost=-cue.spy*Math.min(14,cue.sp*0.48);
-              cue.vx+=dirX*followBoost;
-              cue.vy+=dirY*followBoost;
+              applyCueSpin(pvx,pvy);
             }
           }
         }
@@ -756,10 +797,11 @@ function step(dtScale){
       var drag=Math.pow(spd>4?0.9925:0.9885,dt);
       var decel=(spd<1.2?0.008:0.003)*dt;
       var nspd=Math.max(0,spd*drag-decel);
-      if(nspd<0.14){b.vx=0;b.vy=0;}
+      if(nspd<0.14&&!(b===cue&&cue.pk)){b.vx=0;b.vy=0;}
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
     }
   });
+  if(cue&&cue.pk&&cue.on)any=true;
   if(!any&&moving){
     moving=false;
     if(netMode==='local'){
@@ -781,7 +823,7 @@ function step(dtScale){
     }
   }
 }
-function sink(b,p){b.on=false;b.vx=b.vy=0;plop();falls.push({b:b,t:0,x0:b.x,y0:b.y,hx:pockets[p].x,hy:pockets[p].y});if(b===cue)scratch=true;else potted.push(b);}
+function sink(b,p){b.on=false;b.vx=b.vy=0;plop();falls.push({b:b,t:0,x0:b.x,y0:b.y,hx:pockets[p].x,hy:pockets[p].y});if(b===cue){scratch=true;cue.pk=null;}else potted.push(b);}
 
 function resolve(){
   var me=turn,opp=1-me,foul=false,why='',nm='Pemain '+(me+1);
@@ -916,6 +958,18 @@ function aimLine(){
     ctx.beginPath();ctx.moveTo(hit.x+R,hit.y+R);ctx.lineTo(hit.x+R+nx*75,hit.y+R+ny*75);ctx.stroke();
     var tx=-ny,ty=nx;if(tx*ux+ty*uy<0){tx=-tx;ty=-ty;}
     ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+tx*40,ey+R+ty*40);ctx.stroke();
+    // Pratinjau efek maju/mundur: jalur bola putih setelah tabrakan (garis putus kuning)
+    if(Math.abs(spin.y)>0.08){
+      var pp=(sliding&&power>0.05)?power:0.5,VN=pp*(20+38*pp);
+      var sn=ux*tx+uy*ty,kk=cueSpinKick(spin.y,VN);
+      var qx=tx*sn*VN+ux*kk,qy=ty*sn*VN+uy*kk,ql=Math.hypot(qx,qy);
+      if(ql>0.3){
+        var pl=Math.max(28,Math.min(210,ql*12));
+        ctx.save();ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(255,225,150,.9)';ctx.lineWidth=1.8;
+        ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+qx/ql*pl,ey+R+qy/ql*pl);ctx.stroke();
+        ctx.restore();
+      }
+    }
   }else if(hitW){
     var vn=ux*hitW.nx+uy*hitW.ny;
     var rx=ux-2*vn*hitW.nx,ry=uy-2*vn*hitW.ny;
