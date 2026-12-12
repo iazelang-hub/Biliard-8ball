@@ -163,8 +163,12 @@ cushions.forEach(function(poly){
 });
 
 var falls=[];
-var SPIN_EXP=0.75,SPIN_DRAW=0.45,SPIN_FOLLOW=0.36; // kekuatan efek mundur/maju: naikkan SPIN_DRAW/SPIN_FOLLOW = lebih terasa; SPIN_EXP lebih kecil = tembakan pelan makin terasa
-var SPIN_RAMP=8;                      // dorongan efek dilepas bertahap selama ~8 frame (terasa seperti "gigitan")
+// Efek maju/mundur mengikuti fisika biliar asli (tabrakan lurus):
+// titik pukul maksimum praktis = setengah jari-jari bola (0.5R) -> setelah tabrakan bola putih menggelinding
+// dengan laju (5/7)*(offset/R) x kecepatan tabrak = 0.357x. Topspin dan backspin SAMA kuat, dan
+// besarnya selalu sebanding kekuatan tembak (pemain yang menentukan seberapa liar hasilnya).
+var SPIN_RATIO=5/14;   // 0.357 pada efek penuh (titik merah di tepi); efek setengah = setengahnya
+var SPIN_ACC=0.24;     // percepatan bola putih saat "menggigit" kain (px/frame^2), dari gesekan luncur kain ~0.2 -> makin kuat efek, makin lama meluncur
 var aw=document.getElementById('aw'),awc=aw.getContext('2d'),big=document.getElementById('big'),bsp=document.getElementById('bsp'),bctx=bsp.getContext('2d');
 var balls,cue,turn,groups,ang,power,spin,moving,done,inHand,firstHit,railBeforeEight,potted,scratch,dragAim,dragCue,sliding,lastX,lastA,tapX,tapY,moved;
 
@@ -696,12 +700,10 @@ function collideWall(b,w){
 
 // Efek atas/bawah. spin.y < 0 = topspin (bola putih MAJU / follow), spin.y > 0 = backspin (MUNDUR / draw).
 // Mengembalikan dorongan bertanda searah bidikan awal (px/frame): + maju, - mundur.
-// Dibatasi agar pukulan keras tidak melempar bola putih berkali-kali keliling meja.
+// Sebanding kecepatan bola putih saat menabrak (yang sudah ikut berkurang kalau jaraknya jauh, jadi efek
+// memudar seiring jarak seperti aslinya). Tanpa batas atas: tembakan keras + efek penuh memang liar.
 function cueSpinKick(sy,vP){
-  // Sebanding dengan kecepatan bola putih saat menabrak: tembakan keras = tarik/maju jauh, pelan = sedikit.
-  // (Kecepatan saat menabrak sudah ikut berkurang kalau jaraknya jauh, jadi efek memudar seiring jarak, seperti aslinya.)
-  var k=-sy*Math.pow(vP,SPIN_EXP)*(sy<0?SPIN_FOLLOW:SPIN_DRAW);
-  return Math.max(-12,Math.min(12,k));
+  return -sy*vP*SPIN_RATIO;
 }
 function applyCueSpin(pvx,pvy){
   var sy=cue.spy||0,vP=Math.hypot(pvx,pvy);
@@ -709,8 +711,9 @@ function applyCueSpin(pvx,pvy){
   var kick=cueSpinKick(sy,vP);
   // Searah garis bidikan awal (bukan arah pantulan), persis seperti fisika biliar:
   // topspin menarik bola putih mengikuti ke depan, backspin menariknya kembali.
-  // Dilepas bertahap (bukan sentakan instan): bola putih sempat "menggigit" lalu mundur / lanjut maju.
-  cue.pk={x:pvx/vP*kick,y:pvy/vP*kick,t:SPIN_RAMP};
+  // Dilepas bertahap seperti gesekan luncur kain: bola putih menggigit dulu, lalu meluncur sampai menggelinding.
+  // Dorongan kecil selesai cepat, dorongan besar butuh lebih lama (percepatan tetap).
+  cue.pk={x:pvx/vP*kick,y:pvy/vP*kick,t:Math.max(6,Math.min(45,Math.abs(kick)/SPIN_ACC))};
 }
 
 function step(dtScale){
