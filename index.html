@@ -134,8 +134,8 @@ var pockets=[
   {x:W+2.5,y:-2.5,r:17.5,sr:24,corner:true},
   {x:-2.5,y:H+2.5,r:17.5,sr:24,corner:true},
   {x:W+2.5,y:H+2.5,r:17.5,sr:24,corner:true},
-  {x:-19.5,y:H/2,r:17.0,sr:24,corner:false},
-  {x:W+19.5,y:H/2,r:17.0,sr:24,corner:false}
+  {x:-19.5,y:H/2,r:16.0,sr:23,corner:false},
+  {x:W+19.5,y:H/2,r:16.0,sr:23,corner:false}
 ];
 function nearestPocket(b){
   var bi=0,bd=1e9;
@@ -147,7 +147,7 @@ function nearestPocket(b){
 var CW=16;     // ketebalan bantalan karet
 var CD=0;      // bibir karet tepat di tepi area main
 var CM=31.5;   // ujung bibir pantul sudut (bukaan mulut depan ~50.5 px = 2.02x diameter bola)
-var SM=26.5;   // setengah bukaan lubang tengah (mulut depan ~53 px, sedikit lebih lebar dari sudut)
+var SM=25.5;   // setengah bukaan lubang tengah (mulut depan ~51 px)
 var CT=1.05;   // kemiringan corong sudut (~46.4° ala meja turnamen WPA)
 var ST=0.28;   // kemiringan corong lubang tengah (~15.6° ala meja turnamen WPA)
 var JX=(CD+CW)/CT;
@@ -881,7 +881,9 @@ function step(dtScale){
       var a=balls[i];if(!a.on)continue;
       for(var j=i+1;j<balls.length;j++){
         var c=balls[j];if(!c.on)continue;
-        if((a===cue&&(a.z||0)>BR*0.55)||(c===cue&&(c.z||0)>BR*0.55))continue;
+        // Bola putih yang sedang melompat baru bebas melewati bola lain
+        // ketika jarak vertikal pusat kedua bola sudah mencapai satu diameter.
+        if((a===cue&&(a.z||0)>=BR*2)||(c===cue&&(c.z||0)>=BR*2))continue;
         var dx=c.x-a.x,dy=c.y-a.y,dd=Math.hypot(dx,dy);
         if(dd<BR*2&&dd>0){
           var nx=dx/dd,ny=dy/dd,ov=BR*2-dd;
@@ -1320,7 +1322,14 @@ function draw(){
   }
 
   // 7. Bola & Animasi Jatuh ke Lubang
-  balls.forEach(function(b){if(b.on)ball(b);});
+  // Saat bola putih melompat, gambar bola-bola meja lebih dulu,
+  // lalu gambar bola putih paling akhir agar tidak tertutup bola lain.
+  if(cue&&cue.on&&(cue.z||0)>0.05){
+    balls.forEach(function(b){if(b.on&&b!==cue)ball(b);});
+    ball(cue);
+  }else{
+    balls.forEach(function(b){if(b.on)ball(b);});
+  }
   falls=falls.filter(function(f){
     f.t++;var k=f.t/12;if(k>=1)return false;
     var o=f.b,sx0=o.x,sy0=o.y,px=f.x0+(f.hx-f.x0)*k,py=f.y0+(f.hy-f.y0)*k;
