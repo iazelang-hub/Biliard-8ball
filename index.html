@@ -183,7 +183,7 @@ var falls=[];
 // titik pukul maksimum praktis = setengah jari-jari bola (0.5R) -> setelah tabrakan bola putih menggelinding
 // dengan laju (5/7)*(offset/R) x kecepatan tabrak = 0.357x. Topspin dan backspin SAMA kuat, dan
 // besarnya selalu sebanding kekuatan tembak (pemain yang menentukan seberapa liar hasilnya).
-var SPIN_RATIO=5/14;   // 0.357 pada efek penuh (titik merah di tepi); efek setengah = setengahnya
+var SPIN_OFFSET=0.5;   // titik pukul maksimum pada efek penuh (titik merah di tepi), dalam jari-jari bola (0.5R = batas praktis sebelum stik meleset)
 var SPIN_ACC=0.24;     // percepatan bola putih saat "menggigit" kain (px/frame^2), dari gesekan luncur kain ~0.2 -> makin kuat efek, makin lama meluncur
 var aw=document.getElementById('aw'),awc=aw.getContext('2d'),big=document.getElementById('big'),bsp=document.getElementById('bsp'),bctx=bsp.getContext('2d');
 var elevCv=document.getElementById('elev-cv'),ectx=elevCv.getContext('2d'),elevValEl=document.getElementById('elev-val'),elevBadgeEl=document.getElementById('elev-badge');
@@ -487,13 +487,8 @@ function bindConn(c){
       cue.sp=data.sp;cue.spx=data.spx||0;cue.spy=data.spy||0;cue.elev=data.elev||0;
       var elevRad=(cue.elev||0)*Math.PI/180;
       var hSp=data.sp*Math.cos(elevRad*0.85);
-      cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;cue.z=0;cue.vz=0;
-      if(cue.elev>=15&&data.sp>10&&cue.spy>0.05){
-        var elFactor=Math.max(0,Math.min(1,(cue.elev-12)/63));
-        var pwFactor=Math.max(0,Math.min(1,data.sp/58));
-        cue.z=(3.8+elFactor*3.2)*pwFactor;
-        cue.vz=(2.1+elFactor*7.0)*pwFactor;
-      }
+      cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
+      launchCue(data.sp,cue.elev,hSp);
       moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
       waitingEndState=true;
       msg('P'+(turn+1)+' sedang menembak...');
@@ -644,13 +639,7 @@ function shoot(p){
   cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;cue.elev=shotElev;
   spin={x:0,y:0};elev=0;drawSpin();drawElev();
   cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
-  cue.z=0;cue.vz=0;
-  if(shotElev>=15&&v>10&&cue.spy>0.05){
-    var elFactor=Math.max(0,Math.min(1,(shotElev-12)/63));
-    var pwFactor=Math.max(0,Math.min(1,v/58));
-    cue.z=(3.8+elFactor*3.2)*pwFactor;
-    cue.vz=(2.1+elFactor*7.0)*pwFactor;
-  }
+  launchCue(v,shotElev,hSp);
   moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');beep(500,0.05,0.3,'square');
   if(netMode==='online'&&turn===myRole){
     sendNet({
@@ -763,6 +752,19 @@ function spinOn(c,S){
 }
 function drawSpin(){spinOn(sctx,112);spinOn(bctx,600);}
 
+// Peluncuran bola putih (dipakai tembakan lokal & online): putaran awal + lompatan.
+// Lompat terjadi kalau stik cukup tegak (>= 15 derajat) dan tembakan cukup keras, TIDAK tergantung efek atas/bawah.
+function launchCue(v,e,hSp){
+  launchSpin(hSp);
+  cue.z=0;cue.vz=0;
+  if(e>=15&&v>10){
+    var elFactor=Math.max(0,Math.min(1,(e-12)/63));
+    var pwFactor=Math.max(0,Math.min(1,v/58));
+    cue.z=(3.8+elFactor*3.2)*pwFactor;
+    cue.vz=(2.1+elFactor*7.0)*pwFactor;
+  }
+}
+
 // Tumbukan bola dengan segmen garis bantalan & corong miring
 function collideWall(b,w){
   var dx=w.x2-w.x1,dy=w.y2-w.y1,len2=dx*dx+dy*dy;
@@ -781,6 +783,8 @@ function collideWall(b,w){
       b.vy-=(1+rest)*vn*ny;
       if(b===cue){
         if(!firstHit)railBeforeEight=true;
+        // Putaran maju/mundur ikut terpakai saat menggesek karet (sama seperti efek kanan/kiri di bawah)
+        cue.w=(cue.w||0)*0.55;
         // Efek kanan/kiri (sidespin) saat memantul di karet (running / check english)
         if(Math.abs(cue.spx)>0.05){
           var tx=ny,ty=-nx;
@@ -796,17 +800,82 @@ function collideWall(b,w){
   }
 }
 
+// Kelengkungan efek kanan/kiri (radian per piksel per 1.0 efek). Sudut stik 0 = hampir lurus (stik datar
+// memang nyaris tidak melengkung); makin tegak stiknya, makin tajam busurnya (massé).
+// Efek penuh: sudut 30° ~ radius 750 px, 45° ~ 400 px, 75° ~ 150 px. Efek separuh = radius dua kali lipat.
+function curveK(elev){var e=Math.max(0,Math.min(1,(elev||0)/75));return 0.0003+0.0064*e*e;}
+
+// Jejak busur bola putih sampai menyentuh bola / karet pertama. Rumusnya sama dengan fisika di step(),
+// jadi garis bidik menunjukkan lintasan yang benar-benar akan dilalui.
+function traceArc(x0,y0,a0,k){
+  var ds=3,x=x0,y=y0,a=a0,pts=[[x0,y0]],found=null;
+  function probe(px,py){
+    for(var i=0;i<balls.length;i++){var b=balls[i];if(b===cue||!b.on)continue;if(Math.hypot(px-b.x,py-b.y)<BR*2)return {ball:b};}
+    for(var j=0;j<walls.length;j++){
+      var w=walls[j],dx=w.x2-w.x1,dy=w.y2-w.y1,l2=dx*dx+dy*dy;
+      var t=Math.max(0,Math.min(1,((px-w.x1)*dx+(py-w.y1)*dy)/l2));
+      var cx=w.x1+t*dx,cy=w.y1+t*dy,d=Math.hypot(px-cx,py-cy);
+      if(d<BR&&d>0.0001)return {wall:true,nx:(px-cx)/d,ny:(py-cy)/d};
+    }
+    return null;
+  }
+  for(var n=0;n<1200;n++){
+    var nx=x+Math.cos(a+k*ds*0.5)*ds,ny=y+Math.sin(a+k*ds*0.5)*ds,h=probe(nx,ny);
+    if(h){
+      var lo=0,hi=1;
+      for(var q=0;q<6;q++){var m=(lo+hi)/2;if(probe(x+(nx-x)*m,y+(ny-y)*m))hi=m;else lo=m;}
+      found=probe(x+(nx-x)*hi,y+(ny-y)*hi)||h;
+      x=x+(nx-x)*lo;y=y+(ny-y)*lo;a+=k*ds*lo;pts.push([x,y]);
+      break;
+    }
+    x=nx;y=ny;a+=k*ds;pts.push([x,y]);
+    if(x<-40||x>W+40||y<-40||y>H+40)break;
+  }
+  return {pts:pts,ex:x,ey:y,ux:Math.cos(a),uy:Math.sin(a),
+          hit:found&&found.ball?found.ball:null,
+          hitW:found&&found.wall?{nx:found.nx,ny:found.ny}:null};
+}
+
 // Efek atas/bawah. spin.y < 0 = topspin (bola putih MAJU / follow), spin.y > 0 = backspin (MUNDUR / draw).
 // Mengembalikan dorongan bertanda searah bidikan awal (px/frame): + maju, - mundur.
 // Sebanding kecepatan bola putih saat menabrak (yang sudah ikut berkurang kalau jaraknya jauh, jadi efek
 // memudar seiring jarak seperti aslinya). Tanpa batas atas: tembakan keras + efek penuh memang liar.
-function cueSpinKick(sy,vP){
-  return -sy*vP*SPIN_RATIO;
+function cueSpinKick(w){
+  // Tabrakan lurus: bola putih berhenti, sisa putaran w menariknya sampai menggelinding -> kecepatan (2/7)*w
+  return w*2/7;
+}
+// Putaran maju/mundur bola putih disimpan sebagai cue.w = R*omega (px/frame): + topspin/maju, - backspin/mundur.
+//  - Awal tembakan: w = -efek * 2.5 * SPIN_OFFSET * kecepatan (titik pukul 0.5R -> 1.25x kecepatan).
+//  - Selama meluncur di kain, gesekan luncur menyusulkan putaran ke "menggelinding" (w = kecepatan). Jadi:
+//    tanpa efek, tembakan keras/jauh membuat bola putih menggelinding sendiri dan ikut maju sedikit setelah menabrak;
+//    backspin meluruh seiring jarak; topspin keras mereda ke gelinding.
+//  - Di udara (lompat) tidak ada gesekan kain, putaran tetap. Kena karet: sebagian putaran terpakai (x0.55).
+// Satu langkah gesekan bola putih sebelum tabrakan pertama (v = laju, w = putaran R*omega, keduanya px/frame).
+//  - Meluncur (v != w): gesekan luncur kain memperlambat bola dan memutarnya (a = SPIN_ACC; putaran berubah 2.5x lebih cepat
+//    dari laju). Bola tanpa efek kehilangan 2/7 lajunya sampai menggelinding; topspin keras malah menambah laju; backspin
+//    memperlambat bola dan meluruh.
+//  - Menggelinding (v == w): gesekan gelinding bawaan game.
+function cueFriction(v,w,dt){
+  var A=SPIN_ACC*dt,u=v-w;
+  if(Math.abs(u)>3.5*A){var sg=u>0?1:-1;return {v:Math.max(0,v-sg*A),w:w+sg*2.5*A};}
+  if(Math.abs(u)>0.001){var r=(5*v+2*w)/7;v=r;}   // akhir meluncur: v = w = (5v+2w)/7 (momentum sudut terjaga)
+  var nv=Math.max(0,v*Math.pow(v>4?0.9925:0.9885,dt)-(v<1.2?0.008:0.003)*dt);
+  return {v:nv,w:nv};
+}
+function launchSpin(hSp){cue.w=-(cue.spy||0)*2.5*SPIN_OFFSET*hSp;}
+// Untuk garis bidik: putaran & kecepatan bola putih setelah menempuh 'dist' px (gesekan yang sama dengan step())
+function flightSpin(sy,v0,dist){
+  var v=v0,w=-sy*2.5*SPIN_OFFSET*v0,d=0,n=0;
+  while(d<dist&&v>0.3&&n<2500){
+    d+=v;var r=cueFriction(v,w,1);v=r.v;w=r.w;n++;
+  }
+  return {w:w,v:Math.max(v,0)};
 }
 function applyCueSpin(pvx,pvy){
-  var sy=cue.spy||0,vP=Math.hypot(pvx,pvy);
-  if(Math.abs(sy)<0.05||vP<0.5)return;
-  var kick=cueSpinKick(sy,vP);
+  var vP=Math.hypot(pvx,pvy);
+  if(vP<0.5)return;
+  var kick=cueSpinKick(cue.w||0);
+  if(Math.abs(kick)<0.05)return;
   // Searah garis bidikan awal (bukan arah pantulan), persis seperti fisika biliar:
   // topspin menarik bola putih mengikuti ke depan, backspin menariknya kembali.
   // Dilepas bertahap seperti gesekan luncur kain: bola putih menggigit dulu, lalu meluncur sampai menggelinding.
@@ -836,10 +905,9 @@ function step(dtScale){
     for(var i=0;i<balls.length;i++){
       var b=balls[i];if(!b.on)continue;
       if(b===cue&&!firstHit&&cue.spx){
-        var spNow=Math.hypot(b.vx,b.vy);
-        var curveFactor=Math.max(0.35,Math.min(1.45,22/(spNow+6)));
-        var masseBoost=1+((cue.elev||0)/75)*2.4;
-        var a=cue.spx*0.0024*curveFactor*masseBoost,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
+        // Lengkungan efek kanan/kiri: belok sebanding JARAK TEMPUH (bukan per frame / per langkah simulasi),
+        // jadi busurnya sama di HP 60 Hz maupun 120 Hz dan tidak tergantung kekuatan tembak.
+        var a=cue.spx*curveK(cue.elev)*Math.hypot(b.vx,b.vy)*dt/N,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
         b.vy=b.vx*sn+b.vy*c;b.vx=vx;
       }
       b.x+=(b.vx*dt)/N;b.y+=(b.vy*dt)/N;
@@ -910,10 +978,16 @@ function step(dtScale){
     var spd=Math.hypot(b.vx,b.vy);
     if(spd>0){
       // Gesekan kain natural: meluncur panjang dan berhenti halus tanpa efek nge-rem mendadak
-      var drag=Math.pow(spd>4?0.9925:0.9885,dt);
-      var decel=(spd<1.2?0.008:0.003)*dt;
-      var nspd=Math.max(0,spd*drag-decel);
-      if(nspd<0.14&&!(b===cue&&cue.pk)){b.vx=0;b.vy=0;}
+      var nspd;
+      if(b===cue&&!firstHit&&!((cue.z||0)>0)){
+        // Bola putih sebelum menabrak: meluncur dulu (gesekan luncur kain), lalu menggelinding
+        var cf=cueFriction(spd,cue.w||0,dt);nspd=cf.v;cue.w=cf.w;
+      }else{
+        var drag=Math.pow(spd>4?0.9925:0.9885,dt);
+        var decel=(spd<1.2?0.008:0.003)*dt;
+        nspd=Math.max(0,spd*drag-decel);
+      }
+      if(nspd<0.14&&!(b===cue&&cue.pk)){b.vx=0;b.vy=0;if(b===cue)cue.w=0;}
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
     }
   });
@@ -939,7 +1013,7 @@ function step(dtScale){
     }
   }
 }
-function sink(b,p){b.on=false;b.vx=b.vy=0;plop();falls.push({b:b,t:0,x0:b.x,y0:b.y,hx:pockets[p].x,hy:pockets[p].y});if(b===cue){scratch=true;cue.pk=null;}else potted.push(b);}
+function sink(b,p){b.on=false;b.vx=b.vy=0;plop();falls.push({b:b,t:0,x0:b.x,y0:b.y,hx:pockets[p].x,hy:pockets[p].y});if(b===cue){scratch=true;cue.pk=null;cue.z=0;cue.vz=0;}else potted.push(b);}
 
 function resolve(){
   var me=turn,opp=1-me,foul=false,why='',nm='Pemain '+(me+1);
@@ -1061,25 +1135,19 @@ function aimLine(){
     }
   });
   if(t>2000)t=300;
-  var ex=cue.x+ux*t,ey=cue.y+uy*t;
+  var ex=cue.x+ux*t,ey=cue.y+uy*t,arc=null;
+  if(Math.abs(spin.x)>0.02){
+    // Ada efek kanan/kiri: bola melengkung, jadi hitung ulang titik kontak sepanjang busur
+    arc=traceArc(cue.x,cue.y,ang,spin.x*curveK(elev));
+    hit=arc.hit;hitW=arc.hitW;ex=arc.ex;ey=arc.ey;ux=arc.ux;uy=arc.uy;
+  }
   var invalidHit=hit&&!isValidFirstHit(hit);
   ctx.strokeStyle=invalidHit?'rgba(239,68,68,.92)':'rgba(255,255,255,.85)';
   ctx.lineWidth=invalidHit?2:1.6;
-  ctx.beginPath();ctx.moveTo(cue.x+R,cue.y+R);ctx.lineTo(ex+R,ey+R);ctx.stroke();
-  if(!invalidHit&&Math.abs(spin.x)>0.08){
-    var masseMul=1+((elev||0)/75)*2.2;
-    var curveAng=spin.x*0.24*masseMul,cx2=Math.cos(curveAng),sx2=Math.sin(curveAng);
-    var cvx=ux*cx2-uy*sx2,cvy=ux*sx2+uy*cx2;
-    var bendLen=Math.min(t*0.75,140);
-    ctx.save();
-    ctx.setLineDash([4,4]);
-    ctx.strokeStyle='rgba(255,225,150,.65)';
-    ctx.beginPath();
-    ctx.moveTo(cue.x+R,cue.y+R);
-    ctx.quadraticCurveTo(cue.x+R+ux*(bendLen*0.5),cue.y+R+uy*(bendLen*0.5),cue.x+R+cvx*bendLen,cue.y+R+cvy*bendLen);
-    ctx.stroke();
-    ctx.restore();
-  }
+  ctx.beginPath();ctx.moveTo(cue.x+R,cue.y+R);
+  if(arc){for(var ai=1;ai<arc.pts.length;ai++)ctx.lineTo(arc.pts[ai][0]+R,arc.pts[ai][1]+R);}
+  else ctx.lineTo(ex+R,ey+R);
+  ctx.stroke();
   ctx.beginPath();ctx.arc(ex+R,ey+R,BR,0,7);ctx.stroke();
   if(hit&&!invalidHit){
     var nx=hit.x-ex,ny=hit.y-ey,l=Math.hypot(nx,ny);nx/=l;ny/=l;
@@ -1087,12 +1155,15 @@ function aimLine(){
     ctx.beginPath();ctx.moveTo(hit.x+R,hit.y+R);ctx.lineTo(hit.x+R+nx*75,hit.y+R+ny*75);ctx.stroke();
     var tx=-ny,ty=nx;if(tx*ux+ty*uy<0){tx=-tx;ty=-ty;}
     ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+tx*40,ey+R+ty*40);ctx.stroke();
-    // Pratinjau efek maju/mundur: jalur bola putih setelah tabrakan (garis putus kuning)
-    if(Math.abs(spin.y)>0.08){
-      var pp=(sliding&&power>0.05)?power:0.5,VN=pp*(20+38*pp);
-      var sn=ux*tx+uy*ty,kk=cueSpinKick(spin.y,VN);
+    // Pratinjau efek maju/mundur: jalur bola putih setelah tabrakan (garis putus kuning).
+    // Memakai putaran bola putih SAAT menabrak (sudah menyusul ke gelinding menurut jarak), jadi tembakan jauh
+    // tanpa efek pun menunjukkan bola putih ikut maju.
+    {
+      var pp=(sliding&&power>0.05)?power:0.5,v0=pp*(20+38*pp)*Math.cos(((elev||0)*Math.PI/180)*0.85);
+      var fdist=arc?(arc.pts.length-1)*3:t,fs=flightSpin(spin.y,v0,fdist),VN=fs.v,kk=cueSpinKick(fs.w);
+      var sn=ux*tx+uy*ty;
       var qx=tx*sn*VN+ux*kk,qy=ty*sn*VN+uy*kk,ql=Math.hypot(qx,qy);
-      if(ql>0.3){
+      if(Math.abs(kk)>0.3&&ql>0.3){
         var pl=Math.max(28,Math.min(210,ql*12));
         ctx.save();ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(255,225,150,.9)';ctx.lineWidth=1.8;
         ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+qx/ql*pl,ey+R+qy/ql*pl);ctx.stroke();
