@@ -116,7 +116,7 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 (function(){
-var W=400,H=800,R=44,TW=W+2*R,TH=H+2*R,BR=12;
+var W=400,H=800,R=44,TW=W+2*R,TH=H+2*R,BR=12.5;
 // Radius visual bola & lubang diperbesar sedikit agar penuh dan padat seperti referensi, tanpa mengubah fisika (BR=12)
 var BR_VIS=BR;
 var COL=['#f2c230','#2663d8','#dc342b','#6d38a8','#f0781e','#1b9e56','#8e2b2b'];
@@ -869,7 +869,7 @@ pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=32;
+var MAX_SPEED=40;
 function powerToSpeed(p){return MAX_SPEED*p;}
 function shoot(p){
   var v=powerToSpeed(p);
@@ -1016,13 +1016,16 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
     b.vy-=(1+rest)*vn*ny;
     if(b===cue){
       if(!firstHit)railBeforeEight=true;
-      var spxNow=cue.spx||0;
-      if(Math.abs(spxNow)>0.03){
+      var omega=-(cue.spx||0)*SIDE_SPIN_RATE;
+      if(Math.abs(omega)>0.001){
         var tx=-ny,ty=nx;
-        var rKick=railSideThrow(spxNow,vn);
-        b.vx+=rKick*tx;
-        b.vy+=rKick*ty;
-        cue.spx=spxNow*0.72;
+        var slip=(b.vx*tx+b.vy*ty)-omega*BR;
+        var normalImpulse=(1+rest)*Math.abs(vn);
+        var jt=clamp(slip/2.8,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
+        b.vx-=jt*tx;
+        b.vy-=jt*ty;
+        omega+=2.5*jt/BR;
+        cue.spx=-omega/SIDE_SPIN_RATE;
       }
       cue.w=(cue.w||0)*0.55;
     }
@@ -1118,23 +1121,27 @@ function flightSpin(sy,v0,dist,sv){
   }
   return {w:w,v:Math.max(v,0)};
 }
-var BALL_MU=0.20;
-function railSideThrow(spx,vn){
-  return spx*Math.abs(vn)*0.22;
-}
+var BALL_MU=0.52;
+var SIDE_SPIN_RATE=0.72;
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function sideThrow(spx,vP,rel){
-  var s=spx*2.5*SPIN_OFFSET*vP;
-  var j=Math.min(Math.abs(spx)*BALL_MU*Math.max(0.25,rel),Math.abs(s)/2.3);
-  return s>0?j:-j;
+  var omega=-spx*SIDE_SPIN_RATE;
+  var normalImpulse=Math.max(0,rel)*0.80;
+  var slip=-omega*BR;
+  return clamp(slip/4.5,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
 }
 function applySideSpin(a,c,nx,ny,rel,pvx,pvy,isFirstHit){
   if(a!==cue&&c!==cue)return;
-  var spx=cue.spx||0,vP=Math.hypot(pvx,pvy);
-  if(Math.abs(spx)<0.02||vP<0.35)return;
-  var j=sideThrow(spx,vP,rel),tx=ny,ty=-nx;
-  a.vx-=j*tx;a.vy-=j*ty;c.vx+=j*tx;c.vy+=j*ty;
-  if(isFirstHit)cue.spx*=0.65;
-  else cue.spx*=0.92;
+  var omega=-(cue.spx||0)*SIDE_SPIN_RATE;
+  if(Math.abs(omega)<0.001)return;
+  var tx=ny,ty=-nx;
+  var relativeT=(a.vx-c.vx)*tx+(a.vy-c.vy)*ty-omega*BR;
+  var normalImpulse=Math.max(0,rel)*0.80;
+  var jt=clamp(relativeT/2.8,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
+  a.vx-=jt*tx;a.vy-=jt*ty;
+  c.vx+=jt*tx;c.vy+=jt*ty;
+  omega+=2.5*jt/BR;
+  cue.spx=-omega/SIDE_SPIN_RATE;
 }
 function applyCueSpin(pvx,pvy){
   var vP=Math.hypot(pvx,pvy);
@@ -1214,8 +1221,8 @@ function step(dtScale){
           if(rel>0){
             var firstCueHit=!firstHit&&(a===cue||c===cue);
             var pvx=cue.vx,pvy=cue.vy;
-            var impA=(a===cue)?rel*0.83:rel*0.83;
-            var impC=(c!==cue)?rel*0.83:rel*0.83;
+            var impA=(a===cue)?rel*0.80:rel*0.80;
+            var impC=(c!==cue)?rel*0.80:rel*0.80;
             impulses.push({
               a:a,c:c,nx:nx,ny:ny,rel:rel,impA:impA,impC:impC,
               firstCueHit:firstCueHit,pvx:pvx,pvy:pvy
@@ -1246,8 +1253,8 @@ function step(dtScale){
       if(b.accRot>0.22){b.dirty=true;b.accRot=0;}
     }
     if(b===cue&&Math.abs(cue.spx||0)>0.01){
-      var spAngle=-cue.spx*0.45*dt;
-      b.M=rotLocal(b.M,0,0,1,spAngle);
+      var spAngle=-cue.spx*SIDE_SPIN_RATE*dt;
+      b.M=rot(b.M,0,0,1,spAngle);
       b.accRot=(b.accRot||0)+Math.abs(spAngle);
       if(b.accRot>0.06){b.dirty=true;b.accRot=0;}
     }
@@ -1264,9 +1271,14 @@ function step(dtScale){
         var decel=0.010*dt;
         nspd=Math.max(0,spd*drag-decel);
       }
-      if(b===cue&&Math.abs(cue.spx||0)>0.01)cue.spx*=Math.pow(0.994,dt);
-      if(nspd<0.04&&!(b===cue&&cue.pk)){b.vx=0;b.vy=0;if(b===cue){cue.w=0;cue.spx=0;}}
+      if(nspd<0.04&&!(b===cue&&cue.pk)){b.vx=0;b.vy=0;if(b===cue)cue.w=0;}
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
+    }
+    if(b===cue&&Math.abs(cue.spx||0)>0.01){
+      var sideDecay=spd>0.04?0.997:0.988;
+      cue.spx*=Math.pow(sideDecay,dt);
+      if(Math.abs(cue.spx)<0.01)cue.spx=0;
+      else any=true;
     }
   });
   balls.forEach(function(b){
@@ -1388,7 +1400,12 @@ function ball(b){
       var c=base;
       if(band&&Math.abs(qy)<0.5)c=band;
       if(!isC&&Math.abs(qz)>0.86)c=[246,243,238];
-      if(isC&&qx>0.82&&Math.abs(qy)<0.22&&Math.abs(qz)<0.52)c=[217,74,58];
+      if(isC){
+        // Titik merah dibuat sebagai bercak lingkaran pada permukaan bola,
+        // bukan kotak dari beberapa batas sumbu yang terpisah.
+        var markerDot=qx*0.90+qz*0.435;
+        if(markerDot>0.966)c=[217,74,58];
+      }
       var lt=sh.LT[o2],sp=sh.SP[o2];
       d[o]=Math.min(255,c[0]*lt+sp);d[o+1]=Math.min(255,c[1]*lt+sp);d[o+2]=Math.min(255,c[2]*lt+sp);
       d[o+3]=sh.AL[o2];
