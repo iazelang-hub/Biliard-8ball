@@ -99,6 +99,7 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
     <div class="net-row">
       <button id="btn-create">Buat Room (P1)</button>
       <button id="btn-local" class="pill-btn">Mode Lokal</button>
+      <button id="btn-practice" class="pill-btn">Latihan</button>
     </div>
     <div id="room-created-box" style="display:none;flex-direction:column;gap:6px">
       <div>Kode Room kamu: <span id="my-room-code" class="net-code">-</span></div>
@@ -304,6 +305,25 @@ function getMiniBallCanvas(num){
 }
 
 function renderTargetBox(box,playerIdx){
+  if(netMode==='practice'){
+    box.className='target-box'+(playerIdx===0?' turn':'');
+    box.innerHTML='';
+    if(playerIdx===0){
+      var b8=balls.find(function(b){return b.n===8;});
+      var srcCv=getMiniBallCanvas(8);
+      var c=document.createElement('canvas');
+      c.width=64;c.height=64;
+      c.className='t-ball-cv'+((!b8||!b8.on)?' potted-dim':'');
+      c.getContext('2d').drawImage(srcCv,0,0);
+      box.appendChild(c);
+    }else{
+      var d=document.createElement('div');
+      d.className='t-empty';
+      d.textContent='Latihan';
+      box.appendChild(d);
+    }
+    return;
+  }
   var g=groups[playerIdx];
   box.className='target-box'+((turn===playerIdx&&!done)?' turn':'');
   box.innerHTML='';
@@ -486,11 +506,11 @@ var joinCodeInput=document.getElementById('join-code-input');
 function setNetStatus(t){netStatusEl.textContent=t;}
 function canAct(){
   if(moving||done)return false;
-  if(netMode==='local')return true;
+  if(netMode==='local'||netMode==='practice')return true;
   return netReady && turn===myRole;
 }
 function isAuthoritativeShooter(){
-  if(netMode==='local')return true;
+  if(netMode==='local'||netMode==='practice')return true;
   return netReady && turn===myRole;
 }
 function serializeBalls(){
@@ -520,6 +540,11 @@ function syncHudLabels(){
     pel[0].textContent=myRole===0?'P1*':'P1';
     pel[1].textContent=myRole===1?'P2*':'P2';
     netOpenBtn.textContent='Online (P'+(myRole+1)+')';
+    netOpenBtn.classList.add('active');
+  }else if(netMode==='practice'){
+    pel[0].textContent='LAT';
+    pel[1].textContent='-';
+    netOpenBtn.textContent='Latihan';
     netOpenBtn.classList.add('active');
   }else{
     pel[0].textContent='P1';
@@ -635,6 +660,8 @@ netOpenBtn.addEventListener('click',function(){
   netModal.classList.add('on');
   if(netMode==='online'){
     setNetStatus(netReady?'Terhubung sebagai P'+(myRole+1)+' (Online)':'Menunggu koneksi lawan...');
+  }else if(netMode==='practice'){
+    setNetStatus('Mode saat ini: Latihan (Bola Putih & Bola 8)');
   }else{
     setNetStatus('Mode saat ini: Lokal (1 HP berdua)');
   }
@@ -647,6 +674,14 @@ document.getElementById('btn-local').addEventListener('click',function(){
   netMode='local';myRole=0;
   roomCreatedBox.style.display='none';
   setNetStatus('Mode Lokal aktif (1 HP berdua).');
+  netModal.classList.remove('on');
+  reset(false);
+});
+document.getElementById('btn-practice').addEventListener('click',function(){
+  cleanupNet();
+  netMode='practice';myRole=0;
+  roomCreatedBox.style.display='none';
+  setNetStatus('Mode Latihan aktif (Bola Putih & Bola 8).');
   netModal.classList.remove('on');
   reset(false);
 });
@@ -820,6 +855,12 @@ function reset(fromHostSync){
   moving=false;done=false;inHand=true;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
   var d=BR*2+0.8,k=0,rackApexY=114+4*d*0.866;
   cue={x:W/2,y:630+BR,vx:0,vy:0,z:0,vz:0,elev:0,n:0,on:true,dx:0,dy:-1,sp:0,M:newM()};balls.push(cue);
+  if(netMode==='practice'){
+    balls.push({x:W/2,y:rackApexY-2*d*0.866,vx:0,vy:0,n:8,on:true,M:newM()});
+    hud();drawSpin();drawElev();knobUp();
+    msg('Mode Latihan: geser bola putih sesukamu, uji efek & latihan pantulan!');
+    return;
+  }
   var nums=[1,2,3,4,5,6,7,9,10,11,12,13,14,15].sort(function(){return Math.random()-0.5});
   nums.splice(4,0,8);
   for(var r=0;r<5;r++)for(var i=0;i<=r;i++)
@@ -838,7 +879,7 @@ cv.addEventListener('pointermove',function(e){
   if(Math.hypot(e.clientX-tapX,e.clientY-tapY)>8)moved=true;
   if(dragCue){
     var p=pos(e),x=Math.max(CD+BR,Math.min(W-CD-BR,p.x)),minY=CD+BR;
-    var breakPlacement=(groups[0]===null&&groups[1]===null);
+    var breakPlacement=(netMode!=='practice'&&groups[0]===null&&groups[1]===null);
     if(breakPlacement)minY=630+BR;
     var y=Math.max(minY,Math.min(H-CD-BR,p.y)),ok=true;
     balls.forEach(function(b){if(b!==cue&&b.on&&Math.hypot(b.x-x,b.y-y)<BR*2)ok=false;});
@@ -869,7 +910,7 @@ pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=40;
+var MAX_SPEED=30;
 function powerToSpeed(p){return MAX_SPEED*p;}
 function shoot(p){
   var v=powerToSpeed(p);
@@ -1021,11 +1062,12 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
         var tx=-ny,ty=nx;
         var slip=(b.vx*tx+b.vy*ty)-omega*BR;
         var normalImpulse=(1+rest)*Math.abs(vn);
-        var jt=clamp(slip/2.8,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
+        var railMu=0.51;
+        var jt=clamp(slip/3.8,-railMu*normalImpulse,railMu*normalImpulse);
         b.vx-=jt*tx;
         b.vy-=jt*ty;
         omega+=2.5*jt/BR;
-        cue.spx=-omega/SIDE_SPIN_RATE;
+        cue.spx=(-omega/SIDE_SPIN_RATE)*0.72;
       }
       cue.w=(cue.w||0)*0.55;
     }
@@ -1275,7 +1317,7 @@ function step(dtScale){
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
     }
     if(b===cue&&Math.abs(cue.spx||0)>0.01){
-      var sideDecay=spd>0.04?0.997:0.988;
+      var sideDecay=spd>0.04?0.997:0.994;
       cue.spx*=Math.pow(sideDecay,dt);
       if(Math.abs(cue.spx)<0.01)cue.spx=0;
       else any=true;
@@ -1289,7 +1331,7 @@ function step(dtScale){
   if(cue&&cue.on&&(cue.pk||(cue.z||0)>0||Math.abs(cue.vz||0)>0.05))any=true;
   if(!any&&moving){
     moving=false;
-    if(netMode==='local'){
+    if(netMode==='local'||netMode==='practice'){
       resolve();
     }else if(turn===myRole){
       resolve();
@@ -1310,6 +1352,26 @@ function step(dtScale){
 function sink(b,p){b.on=false;b.vx=b.vy=0;plop();falls.push({b:b,t:0,x0:b.x,y0:b.y,hx:pockets[p].x,hy:pockets[p].y});if(b===cue){scratch=true;cue.pk=null;cue.z=0;cue.vz=0;}else{potted.push(b);addBallToRack(b.n);}}
 
 function resolve(){
+  if(netMode==='practice'){
+    var b8=balls.find(function(b){return b.n===8;});
+    var resp=[];
+    if(scratch){
+      cue.on=true;cue.x=W/2;cue.y=630+BR;cue.vx=cue.vy=0;
+      resp.push('bola putih');
+    }
+    if(b8&&!b8.on){
+      var d=BR*2+0.8,rackApexY=114+4*d*0.866;
+      b8.on=true;b8.x=W/2;b8.y=rackApexY-2*d*0.866;b8.vx=b8.vy=0;
+      rackBalls=rackBalls.filter(function(rb){return rb.n!==8;});
+      resp.push('bola 8');
+    }
+    if(cue.on&&b8&&b8.on&&Math.hypot(cue.x-b8.x,cue.y-b8.y)<BR*2){
+      cue.y=Math.min(H-CD-BR,b8.y+BR*3);
+    }
+    inHand=true;turn=0;
+    msg(resp.length?'Mode Latihan: '+resp.join(' & ')+' dikembalikan ke meja.':'Mode Latihan: bebas geser bola putih, uji efek & pantulan!');
+    hud();return;
+  }
   var me=turn,opp=1-me,foul=false,why='',nm='Pemain '+(me+1);
   var eight=potted.some(function(b){return b.n===8});
   if(!firstHit){foul=true;why='tidak mengenai bola';}
@@ -1428,6 +1490,7 @@ function ball(b){
 
 function isValidFirstHit(b){
   if(!b)return true;
+  if(netMode==='practice')return true;
   var g=groups[turn],bg=grp(b.n);
   if(g){
     var need=remaining(g)>0?g:'eight';
