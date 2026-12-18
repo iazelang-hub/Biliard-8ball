@@ -581,13 +581,28 @@ var fbRoomId = (function(){
   var r = (p.get('room') || 'default').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,24);
   return r || 'default';
 })();
-var fbClientId = 'c_' + Math.random().toString(36).slice(2,10);
+var fbClientId = (function(){
+  try{
+    var k = 'billiard_fb_cid_' + location.pathname;
+    var existing = sessionStorage.getItem(k);
+    if(existing)return existing;
+    var id = 'c_' + Math.random().toString(36).slice(2,10);
+    sessionStorage.setItem(k, id);
+    return id;
+  }catch(e){
+    return 'c_' + Math.random().toString(36).slice(2,10);
+  }
+})();
 var fbPollTimer = null;
 var fbLastShotSeq = 0;
 var fbLastEndSeq = 0;
 var fbLastCueSeq = 0;
+var fbLastAimSeq = 0;
 var fbLastInitSeq = 0;
+var fbLastAimSendT = 0;
 var fbRoomState = {p1:null, p2:null, started:false, seq:0};
+var fbSlotEtag = {p1:null, p2:null};
+var fbRemoteShotAnim = null;
 
 function fbEnabled(){
   return typeof FB_CONFIG.databaseURL === 'string' && FB_CONFIG.databaseURL.trim().startsWith('https://');
@@ -598,15 +613,26 @@ function fbBaseUrl(){
 function fbUrl(path){
   return fbBaseUrl() + '/billiard_rooms/' + encodeURIComponent(fbRoomId) + path + '.json';
 }
-function fbReq(method, path, body){
+function fbReq(method, path, body, opts){
   if(!fbEnabled())return Promise.reject(new Error('NO_FB'));
+  var headers = {'Content-Type':'application/json'};
+  if(opts && opts.etag)headers['X-Firebase-ETag'] = 'true';
+  if(opts && opts.ifMatch)headers['if-match'] = opts.ifMatch;
   return fetch(fbUrl(path), {
     method: method,
-    headers: {'Content-Type':'application/json'},
+    headers: headers,
     body: body !== undefined ? JSON.stringify(body) : undefined
   }).then(function(res){
+    if(res.status === 412){
+      var err = new Error('PRECONDITION_FAILED');
+      err.status = 412;
+      throw err;
+    }
     if(!res.ok)throw new Error('HTTP '+res.status);
-    return res.json();
+    var etag = res.headers.get('ETag') || res.headers.get('etag');
+    return res.json().then(function(data){
+      return {data:data, etag:etag, status:res.status};
+    });
   });
 }
 function sendNet(payload){
@@ -626,6 +652,12 @@ function sendNet(payload){
   }else if(payload.type==='initMatch'){
     fbLastInitSeq = seq;
     fbReq('PUT','/initMatch',rec).catch(function(){});
+  }else if(payload.type==='aimState'){
+    var nowMs = Date.now();
+    if(nowMs - fbLastAimSendT < 130)return;
+    fbLastAimSendT = nowMs;
+    fbLastAimSeq = seq;
+    fbReq('PUT','/aimState',rec).catch(function(){});
   }
 }
 function syncHudLabels(){
@@ -847,6 +879,7 @@ cv.addEventListener('pointermove',function(e){
     if(dist>60){var da=a-lastA;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;ang+=da;}
     else ang+=(e.clientX-lastX)*0.005;
     lastA=a;lastX=e.clientX;
+    if(netMode==='online'&&turn===myRole)sendNet({type:'aimState',ang:ang,power:power,spin:spin,elev:elev,inHand:inHand});
   }
 });
 function endDrag(e){
@@ -863,7 +896,12 @@ cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',end
 
 function setP(e){power=Math.max(0,Math.min(1,(e.clientY-py0)/Math.max(40,pw.clientHeight*0.55)));knobUp();}
 pw.addEventListener('pointerdown',function(e){if(!canAct())return;initAudio();pw.setPointerCapture(e.pointerId);sliding=true;py0=e.clientY;power=0;knobUp();});
-pw.addEventListener('pointermove',function(e){if(sliding)setP(e);});
+pw.addEventListener('pointermove',function(e){
+  if(sliding){
+    setP(e);
+    if(netMode==='online'&&turn===myRole)sendNet({type:'aimState',ang:ang,power:power,spin:spin,elev:elev,inHand:inHand});
+  }
+});
 pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
@@ -884,6 +922,7 @@ function shoot(p){
       type:'remoteShot',
       balls:serializeBalls(),
       ang:ang,
+      power:p,
       sp:v,
       spx:cue.spx,
       spy:cue.spy,
@@ -1941,7 +1980,27 @@ function draw(){
     o.x=px;o.y=py;ball(o);o.x=sx0;o.y=sy0;ctx.restore();return true;
   });
 
-  if(!moving&&!done&&cue.on){if(!dragCue)aimLine();stick();}
+  if(fbRemoteShotAnim && cue && cue.on){
+    var anim = fbRemoteShotAnim;
+    anim.t++;
+    if(anim.t <= 8){
+      power = anim.pullPower * (anim.t / 8);
+      aimLine();stick();
+    }else if(anim.t <= 12){
+      var kStrike = (anim.t - 8) / 4;
+      power = anim.pullPower * (1 - kStrike * 1.15);
+      stick();
+    }else{
+      power = 0; vis = 0; knobUp();
+      cue.dx = Math.cos(anim.ang); cue.dy = Math.sin(anim.ang);
+      cue.sp = anim.sp; cue.spx = anim.spx; cue.spy = anim.spy; cue.elev = anim.elev;
+      var hSp = launchSpeed(cue.sp, cue.elev, cue.spy);
+      cue.vx = cue.dx * hSp; cue.vy = cue.dy * hSp; cue.pk = null;
+      launchCue(cue.sp, cue.elev, hSp);
+      moving = true; inHand = false; firstHit = null; railBeforeEight = false; potted = []; scratch = false; waitingEndState = true; msg('');
+      fbRemoteShotAnim = null;
+    }
+  }else if(!moving&&!done&&cue.on){if(!dragCue)aimLine();stick();}
 }
 var lastFrameT=performance.now();
 var stepAccum=0;
@@ -2030,23 +2089,32 @@ reset();fit();loop();
     return !!(fbRoomState && fbRoomState.p1 && fbRoomState.p2);
   }
 
+  var SLOT_TTL = 35000;
+
   function heartbeat(){
-    if(!fbEnabled() || myRole===undefined)return;
+    if(!fbEnabled() || netMode!=='online' || myRole===undefined)return;
     var slot = myRole===0 ? 'p1' : 'p2';
     fbReq('PUT','/slots/'+slot,{id:fbClientId,ts:Date.now()}).catch(function(){});
   }
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='visible' && netMode==='online'){
+      heartbeat();
+    }
+  });
 
   function applyRemotePayload(data){
     if(!data)return;
     if(data.slots){
       var now=Date.now();
-      var p1=data.slots.p1 && (now - data.slots.p1.ts < 15000) ? data.slots.p1 : null;
-      var p2=data.slots.p2 && (now - data.slots.p2.ts < 15000) ? data.slots.p2 : null;
+      var p1=data.slots.p1 && (now - data.slots.p1.ts < SLOT_TTL) ? data.slots.p1 : null;
+      var p2=data.slots.p2 && (now - data.slots.p2.ts < SLOT_TTL) ? data.slots.p2 : null;
       fbRoomState.p1=p1;
       fbRoomState.p2=p2;
       if(netMode==='online' && p1 && p2){
         netReady=true;
       }
+      syncLobbyUI();
     }
     if(data.started && netMode==='online' && lobbyEl && !lobbyEl.classList.contains('hidden')){
       lobbyEl.classList.add('hidden');
@@ -2054,6 +2122,7 @@ reset();fit();loop();
     }
     if(data.initMatch && data.initMatch.from!==fbClientId && data.initMatch.seq && data.initMatch.seq!==fbLastInitSeq){
       fbLastInitSeq=data.initMatch.seq;
+      fbRemoteShotAnim=null;
       reset(true);
       if(data.initMatch.balls)applyBallsSnapshot(data.initMatch.balls);
       if(Array.isArray(data.initMatch.groups))groups=data.initMatch.groups.slice();
@@ -2065,23 +2134,37 @@ reset();fit();loop();
     }
     if(data.cueMove && data.cueMove.from!==fbClientId && data.cueMove.seq && data.cueMove.seq!==fbLastCueSeq){
       fbLastCueSeq=data.cueMove.seq;
-      if(inHand && !moving && cue){
+      if(inHand && !moving && !fbRemoteShotAnim && cue){
         cue.x=data.cueMove.x;cue.y=data.cueMove.y;cue.dirty=true;
+      }
+    }
+    if(data.aimState && data.aimState.from!==fbClientId && data.aimState.seq && data.aimState.seq!==fbLastAimSeq){
+      fbLastAimSeq=data.aimState.seq;
+      if(!moving && !done && !fbRemoteShotAnim){
+        if(typeof data.aimState.ang==='number')ang=data.aimState.ang;
+        if(typeof data.aimState.power==='number'){power=data.aimState.power;vis=power;knobUp();}
+        if(data.aimState.spin){spin={x:data.aimState.spin.x||0,y:data.aimState.spin.y||0};drawSpin();}
+        if(typeof data.aimState.elev==='number'){elev=data.aimState.elev;drawElev();}
       }
     }
     if(data.lastShot && data.lastShot.from!==fbClientId && data.lastShot.seq && data.lastShot.seq!==fbLastShotSeq){
       fbLastShotSeq=data.lastShot.seq;
       if(data.lastShot.balls)applyBallsSnapshot(data.lastShot.balls);
       ang=data.lastShot.ang;
-      cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);
-      cue.sp=data.lastShot.sp;cue.spx=data.lastShot.spx||0;cue.spy=data.lastShot.spy||0;cue.elev=data.lastShot.elev||0;
-      var hSp=launchSpeed(cue.sp,cue.elev,cue.spy);
-      cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
-      launchCue(cue.sp,cue.elev,hSp);
-      moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=true;msg('');
+      fbRemoteShotAnim={
+        t:0,
+        pullPower:Math.max(0.25, Math.min(1, data.lastShot.power || (data.lastShot.sp / MAX_SPEED) || 0.6)),
+        ang:data.lastShot.ang,
+        sp:data.lastShot.sp,
+        spx:data.lastShot.spx||0,
+        spy:data.lastShot.spy||0,
+        elev:data.lastShot.elev||0
+      };
+      msg('Lawan membidik & menyodok...');
     }
     if(data.lastEnd && data.lastEnd.from!==fbClientId && data.lastEnd.seq && data.lastEnd.seq!==fbLastEndSeq){
       fbLastEndSeq=data.lastEnd.seq;
+      fbRemoteShotAnim=null;
       if(data.lastEnd.balls)applyBallsSnapshot(data.lastEnd.balls);
       if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
       if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
@@ -2101,8 +2184,47 @@ reset();fit();loop();
     fbPollTimer=setInterval(function(){
       if(!fbEnabled())return;
       heartbeat();
-      fbReq('GET','').then(applyRemotePayload).catch(function(){});
-    }, 900);
+      fbReq('GET','').then(function(res){applyRemotePayload(res.data);}).catch(function(){});
+    }, 650);
+  }
+
+  function tryClaimSlot(attempt){
+    attempt = attempt || 0;
+    return fbReq('GET','/slots',undefined,{etag:true}).then(function(res){
+      var slots = res.data || {};
+      var etag = res.etag;
+      var now = Date.now();
+      var p1 = slots.p1 && (now - slots.p1.ts < SLOT_TTL) ? slots.p1 : null;
+      var p2 = slots.p2 && (now - slots.p2.ts < SLOT_TTL) ? slots.p2 : null;
+      var targetSlot = null;
+      var role = 0;
+
+      if(p1 && p1.id===fbClientId){
+        targetSlot = 'p1'; role = 0;
+      }else if(p2 && p2.id===fbClientId){
+        targetSlot = 'p2'; role = 1;
+      }else if(!p1){
+        targetSlot = 'p1'; role = 0;
+      }else if(!p2){
+        targetSlot = 'p2'; role = 1;
+      }else{
+        return {full:true, role:0};
+      }
+
+      var opts = etag ? {ifMatch:etag} : undefined;
+      var nextSlots = {
+        p1: targetSlot==='p1' ? {id:fbClientId,ts:now} : (p1 || null),
+        p2: targetSlot==='p2' ? {id:fbClientId,ts:now} : (p2 || null)
+      };
+      return fbReq('PUT','/slots',nextSlots,opts).then(function(){
+        return {full:false, role:role};
+      }).catch(function(err){
+        if(err && err.status===412 && attempt < 4){
+          return tryClaimSlot(attempt + 1);
+        }
+        throw err;
+      });
+    });
   }
 
   function claimSlotAuto(){
@@ -2113,21 +2235,13 @@ reset();fit();loop();
       return;
     }
     statusEl.textContent='Mengecek slot P1 / P2 di Firebase...';
-    fbReq('GET','/slots').then(function(slots){
-      var now=Date.now();
-      var p1=slots && slots.p1 && (now - slots.p1.ts < 15000) ? slots.p1 : null;
-      var p2=slots && slots.p2 && (now - slots.p2.ts < 15000) ? slots.p2 : null;
-      if(!p1 || p1.id===fbClientId){
-        myRole=0;
-        return fbReq('PUT','/slots/p1',{id:fbClientId,ts:now});
-      }else if(!p2 || p2.id===fbClientId){
-        myRole=1;
-        return fbReq('PUT','/slots/p2',{id:fbClientId,ts:now});
-      }else{
+    tryClaimSlot(0).then(function(outcome){
+      if(outcome.full){
         myRole=0;
         statusEl.textContent='Room penuh (P1 & P2 aktif). Ganti ?room= di URL untuk room baru.';
+      }else{
+        myRole=outcome.role;
       }
-    }).then(function(){
       joinedLobby=true;
       startOnlinePolling();
       syncLobbyUI();
