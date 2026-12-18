@@ -548,8 +548,14 @@ var netModal=document.getElementById('net-modal');
 var netStatusEl=document.getElementById('net-status');
 
 function setNetStatus(t){netStatusEl.textContent=t;}
-function canAct(){return !moving && !done;}
-function isAuthoritativeShooter(){return true;}
+function canAct(){
+  if(moving || done)return false;
+  if(netMode==='online')return netReady && turn===myRole;
+  return true;
+}
+function isAuthoritativeShooter(){
+  return netMode!=='online' || turn===myRole;
+}
 function serializeBalls(){
   return balls.map(function(b){
     return {n:b.n,x:b.x,y:b.y,on:b.on,M:b.M};
@@ -567,12 +573,71 @@ function applyBallsSnapshot(snap){
   });
   cue=balls.find(function(item){return item.n===0;})||cue;
 }
-function sendNet(_payload){}
+var FB_CONFIG = {
+  databaseURL: "https://biliard-8ball-default-rtdb.asia-southeast1.firebasedatabase.app"
+};
+var fbRoomId = (function(){
+  var p = new URLSearchParams(location.search);
+  var r = (p.get('room') || 'default').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,24);
+  return r || 'default';
+})();
+var fbClientId = 'c_' + Math.random().toString(36).slice(2,10);
+var fbPollTimer = null;
+var fbLastShotSeq = 0;
+var fbLastEndSeq = 0;
+var fbLastCueSeq = 0;
+var fbLastInitSeq = 0;
+var fbRoomState = {p1:null, p2:null, started:false, seq:0};
+
+function fbEnabled(){
+  return typeof FB_CONFIG.databaseURL === 'string' && FB_CONFIG.databaseURL.trim().startsWith('https://');
+}
+function fbBaseUrl(){
+  return FB_CONFIG.databaseURL.trim().replace(/\/+$/, '');
+}
+function fbUrl(path){
+  return fbBaseUrl() + '/billiard_rooms/' + encodeURIComponent(fbRoomId) + path + '.json';
+}
+function fbReq(method, path, body){
+  if(!fbEnabled())return Promise.reject(new Error('NO_FB'));
+  return fetch(fbUrl(path), {
+    method: method,
+    headers: {'Content-Type':'application/json'},
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  }).then(function(res){
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    return res.json();
+  });
+}
+function sendNet(payload){
+  if(netMode!=='online' || !fbEnabled() || !payload)return;
+  var seq = Date.now() + Math.random();
+  var rec = Object.assign({from:fbClientId, seq:seq}, payload);
+  if(payload.type==='remoteShot'){
+    fbLastShotSeq = seq;
+    fbReq('PUT','/lastShot',rec).catch(function(){});
+  }else if(payload.type==='endState'){
+    fbLastEndSeq = seq;
+    fbReq('PUT','/lastEnd',rec).catch(function(){});
+  }else if(payload.type==='cueMove'){
+    if(seq - fbLastCueSeq < 0.08)return;
+    fbLastCueSeq = seq;
+    fbReq('PUT','/cueMove',rec).catch(function(){});
+  }else if(payload.type==='initMatch'){
+    fbLastInitSeq = seq;
+    fbReq('PUT','/initMatch',rec).catch(function(){});
+  }
+}
 function syncHudLabels(){
   if(netMode==='practice'){
     pel[0].textContent='LAT';
     pel[1].textContent='-';
     netOpenBtn.textContent='Latihan';
+    netOpenBtn.classList.add('active');
+  }else if(netMode==='online'){
+    pel[0].textContent='P1'+(myRole===0?'*':'');
+    pel[1].textContent='P2'+(myRole===1?'*':'');
+    netOpenBtn.textContent='Online P'+(myRole+1);
     netOpenBtn.classList.add('active');
   }else{
     pel[0].textContent='P1';
@@ -583,6 +648,7 @@ function syncHudLabels(){
 }
 function cleanupNet(){
   netReady=false;waitingEndState=false;
+  if(fbPollTimer){clearInterval(fbPollTimer);fbPollTimer=null;}
 }
 netOpenBtn.addEventListener('click',function(){
   var lobbyEl=document.getElementById('lobby-screen');
@@ -972,8 +1038,8 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
         var relSign=aimAlign>=0?1:-1;
         var effSpin=spx*wallSign*relSign;
 
-        // Dibalik agar pelebaran/penyempitan sesuai arah efek relatif bidikan
-        var spreadKick=effSpin*normalImpulse*0.36;
+        // Diselaraskan agar efek kanan/kiri memantul ke arah yang sesuai
+        var spreadKick=-effSpin*normalImpulse*0.36;
         // Gesekan tangensial rail diselaraskan dengan arah efek
         var vTang=b.vx*tx+b.vy*ty;
         var slip=vTang+(effSpin*SIDE_SPIN_RATE)*BR;
@@ -1109,7 +1175,7 @@ function applySideSpin(a,c,nx,ny,rel,pvx,pvy,isFirstHit){
   a.vx-=jt*tx;a.vy-=jt*ty;
   c.vx+=jt*tx;c.vy+=jt*ty;
   // Dorongan throw/defleksi pada cue ball + sedikit transfer spin ke bola target agar efek terasa
-  var cueSign=(a===cue)?1:-1;
+  var cueSign=(a===cue)?-1:1;
   var throwKick=spx*normalImpulse*0.58;
   var preSpd=Math.hypot(cue.vx,cue.vy);
   cue.vx+=cueSign*throwKick*tx;
@@ -1156,7 +1222,7 @@ function step(dtScale){
     for(var i=0;i<balls.length;i++){
       var b=balls[i];if(!b.on)continue;
       if(b===cue&&!firstHit&&cue.spx){
-        var a=cue.spx*curveK(cue.elev)*Math.hypot(b.vx,b.vy)*dt/N,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
+        var a=-cue.spx*curveK(cue.elev)*Math.hypot(b.vx,b.vy)*dt/N,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
         b.vy=b.vx*sn+b.vy*c;b.vx=vx;
       }
       b.x+=(b.vx*dt)/N;b.y+=(b.vy*dt)/N;
@@ -1221,7 +1287,7 @@ function step(dtScale){
       tick(item.rel);
       if(item.firstCueHit){
         firstHit=item.a===cue?item.c:item.a;
-        applyCueSpin(item.pvx,item.pvy);
+        if(Math.abs(cue.spy||0)>0.05)applyCueSpin(item.pvx,item.pvy);
       }
       applySideSpin(item.a,item.c,item.nx,item.ny,item.rel,item.pvx,item.pvy,item.firstCueHit);
     }
@@ -1520,7 +1586,7 @@ function aimLine(){
   }
   var ex=cue.x+ux*t,ey=cue.y+uy*t,arc=null;
   if(Math.abs(spin.x*curveK(elev))>1e-6){
-    arc=traceArc(cue.x,cue.y,ang,spin.x*curveK(elev),jp);
+    arc=traceArc(cue.x,cue.y,ang,-spin.x*curveK(elev),jp);
     hit=arc.hit;hitW=arc.hitW;ex=arc.ex;ey=arc.ey;ux=arc.ux;uy=arc.uy;
   }
   var invalidHit=hit&&!isValidFirstHit(hit);
@@ -1818,6 +1884,39 @@ function draw(){
   ctx.drawImage(bgCanvas,0,0);
   ctx.restore();
 
+  // 6b. Angka Rumus (Diamond System) khusus Mode Latihan
+  if(netMode==='practice'){
+    var diaPos=(R-CW)/2;
+    var leftNums=['1','1.5','2','2.5','3','3.5','4','4.5','5'];
+    var rightNums=['0','1','2','3','4','5','6','7','8'];
+    var botNums=[{i:1,t:'6'},{i:2,t:'7'},{i:3,t:'8'}];
+    function drawBadge(x,y,txt){
+      ctx.save();
+      ctx.font='bold 11px sans-serif';
+      var tw=Math.max(16,ctx.measureText(txt).width+8),th=15;
+      ctx.fillStyle='#f5c828';
+      ctx.strokeStyle='#1b1506';
+      ctx.lineWidth=1.2;
+      ctx.beginPath();
+      ctx.roundRect(x-tw/2,y-th/2,tw,th,4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle='#14110a';
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      ctx.fillText(txt,x,y+0.5);
+      ctx.restore();
+    }
+    for(var i=0;i<=8;i++){
+      var yy=R+H*i/8;
+      drawBadge(diaPos,yy,leftNums[i]);
+      drawBadge(TW-diaPos,yy,rightNums[i]);
+    }
+    botNums.forEach(function(b){
+      drawBadge(R+W*b.i/4,TH-diaPos,b.t);
+    });
+  }
+
   // 7. Bayangan Bola (dipisah agar tidak menimpa bola di dekatnya saat rack)
   balls.forEach(function(b){
     if(!b.on)return;
@@ -1884,7 +1983,7 @@ document.getElementById('reset').onclick=function(){
 addEventListener('resize',fit);
 reset();fit();loop();
 
-// --- Layar Lobi: slot P2 tetap kosong ('+') sampai P2 benar-benar terhubung di mode online ---
+// --- Layar Lobi + Firebase Realtime Database (auto-slot P1 -> P2) ---
 (function(){
   var lobbyEl=document.getElementById('lobby-screen');
   var joinBtn=document.getElementById('lobby-join-btn');
@@ -1899,8 +1998,144 @@ reset();fit();loop();
   var p2Slot=document.getElementById('lobby-p2');
   var joinedLobby=false;
 
+  // Tambahkan info room & status Firebase di lobi
+  var cardEl=lobbyEl ? lobbyEl.querySelector('.lobby-card') : null;
+  var roomInfoEl=null;
+  if(cardEl){
+    roomInfoEl=document.createElement('div');
+    roomInfoEl.style.cssText='font-size:11px;color:#b9a88f;text-align:center;';
+    var copyBtn=document.createElement('button');
+    copyBtn.type='button';
+    copyBtn.className='pill-btn';
+    copyBtn.textContent='Salin Link Room ('+fbRoomId+')';
+    copyBtn.style.marginLeft='6px';
+    copyBtn.style.padding='3px 9px';
+    copyBtn.style.fontSize='11px';
+    var spanTxt=document.createElement('span');
+    spanTxt.textContent='Room: '+fbRoomId;
+    roomInfoEl.appendChild(spanTxt);
+    roomInfoEl.appendChild(copyBtn);
+    cardEl.insertBefore(roomInfoEl, cardEl.querySelector('.lobby-feed'));
+    copyBtn.addEventListener('click',function(){
+      var u=new URL(location.href);
+      u.searchParams.set('room',fbRoomId);
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(u.toString()).catch(function(){});
+      }
+      statusEl.textContent='Link room disalin: '+u.toString();
+    });
+  }
+
   function isP2Joined(){
-    return false;
+    return !!(fbRoomState && fbRoomState.p1 && fbRoomState.p2);
+  }
+
+  function heartbeat(){
+    if(!fbEnabled() || myRole===undefined)return;
+    var slot = myRole===0 ? 'p1' : 'p2';
+    fbReq('PUT','/slots/'+slot,{id:fbClientId,ts:Date.now()}).catch(function(){});
+  }
+
+  function applyRemotePayload(data){
+    if(!data)return;
+    if(data.slots){
+      var now=Date.now();
+      var p1=data.slots.p1 && (now - data.slots.p1.ts < 15000) ? data.slots.p1 : null;
+      var p2=data.slots.p2 && (now - data.slots.p2.ts < 15000) ? data.slots.p2 : null;
+      fbRoomState.p1=p1;
+      fbRoomState.p2=p2;
+      if(netMode==='online' && p1 && p2){
+        netReady=true;
+      }
+    }
+    if(data.started && netMode==='online' && lobbyEl && !lobbyEl.classList.contains('hidden')){
+      lobbyEl.classList.add('hidden');
+      syncHudLabels();
+    }
+    if(data.initMatch && data.initMatch.from!==fbClientId && data.initMatch.seq && data.initMatch.seq!==fbLastInitSeq){
+      fbLastInitSeq=data.initMatch.seq;
+      reset(true);
+      if(data.initMatch.balls)applyBallsSnapshot(data.initMatch.balls);
+      if(Array.isArray(data.initMatch.groups))groups=data.initMatch.groups.slice();
+      if(typeof data.initMatch.turn==='number')turn=data.initMatch.turn;
+      if(typeof data.initMatch.inHand==='boolean')inHand=data.initMatch.inHand;
+      done=!!data.initMatch.done;
+      if(data.initMatch.msg)msg(data.initMatch.msg);
+      hud();
+    }
+    if(data.cueMove && data.cueMove.from!==fbClientId && data.cueMove.seq && data.cueMove.seq!==fbLastCueSeq){
+      fbLastCueSeq=data.cueMove.seq;
+      if(inHand && !moving && cue){
+        cue.x=data.cueMove.x;cue.y=data.cueMove.y;cue.dirty=true;
+      }
+    }
+    if(data.lastShot && data.lastShot.from!==fbClientId && data.lastShot.seq && data.lastShot.seq!==fbLastShotSeq){
+      fbLastShotSeq=data.lastShot.seq;
+      if(data.lastShot.balls)applyBallsSnapshot(data.lastShot.balls);
+      ang=data.lastShot.ang;
+      cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);
+      cue.sp=data.lastShot.sp;cue.spx=data.lastShot.spx||0;cue.spy=data.lastShot.spy||0;cue.elev=data.lastShot.elev||0;
+      var hSp=launchSpeed(cue.sp,cue.elev,cue.spy);
+      cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
+      launchCue(cue.sp,cue.elev,hSp);
+      moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=true;msg('');
+    }
+    if(data.lastEnd && data.lastEnd.from!==fbClientId && data.lastEnd.seq && data.lastEnd.seq!==fbLastEndSeq){
+      fbLastEndSeq=data.lastEnd.seq;
+      if(data.lastEnd.balls)applyBallsSnapshot(data.lastEnd.balls);
+      if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
+      if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
+      if(typeof data.lastEnd.inHand==='boolean')inHand=data.lastEnd.inHand;
+      done=!!data.lastEnd.done;
+      moving=false;waitingEndState=false;
+      if(data.lastEnd.msg)msg(data.lastEnd.msg);
+      hud();
+    }
+  }
+
+  function startOnlinePolling(){
+    cleanupNet();
+    netMode='online';
+    syncHudLabels();
+    heartbeat();
+    fbPollTimer=setInterval(function(){
+      if(!fbEnabled())return;
+      heartbeat();
+      fbReq('GET','').then(applyRemotePayload).catch(function(){});
+    }, 900);
+  }
+
+  function claimSlotAuto(){
+    if(!fbEnabled()){
+      statusEl.textContent='Firebase URL belum diisi di FB_CONFIG.databaseURL. Pakai Mode Lokal / Latihan dulu.';
+      joinedLobby=true;
+      syncLobbyUI();
+      return;
+    }
+    statusEl.textContent='Mengecek slot P1 / P2 di Firebase...';
+    fbReq('GET','/slots').then(function(slots){
+      var now=Date.now();
+      var p1=slots && slots.p1 && (now - slots.p1.ts < 15000) ? slots.p1 : null;
+      var p2=slots && slots.p2 && (now - slots.p2.ts < 15000) ? slots.p2 : null;
+      if(!p1 || p1.id===fbClientId){
+        myRole=0;
+        return fbReq('PUT','/slots/p1',{id:fbClientId,ts:now});
+      }else if(!p2 || p2.id===fbClientId){
+        myRole=1;
+        return fbReq('PUT','/slots/p2',{id:fbClientId,ts:now});
+      }else{
+        myRole=0;
+        statusEl.textContent='Room penuh (P1 & P2 aktif). Ganti ?room= di URL untuk room baru.';
+      }
+    }).then(function(){
+      joinedLobby=true;
+      startOnlinePolling();
+      syncLobbyUI();
+    }).catch(function(){
+      statusEl.textContent='Gagal terhubung ke Firebase. Cek URL & aturan Realtime Database.';
+      joinedLobby=true;
+      syncLobbyUI();
+    });
   }
 
   function syncLobbyUI(){
@@ -1910,19 +2145,22 @@ reset();fit();loop();
       readyRow.style.display='none';
       modesRow.style.display='none';
       p1Slot.classList.remove('ready');
-      statusEl.textContent='Tekan Gabung untuk masuk ke sesi permainan.';
+      statusEl.textContent=fbEnabled()
+        ? 'Tekan Gabung untuk otomatis masuk P1 atau P2 (Room: '+fbRoomId+').'
+        : 'Firebase belum dikonfigurasi. Tekan Gabung untuk info atau pilih Mode Lokal / Latihan.';
     }else{
       joinBtn.style.display='none';
       readyRow.style.display='flex';
       modesRow.style.display='flex';
-      p1Slot.classList.add('ready');
+      p1Slot.classList.toggle('ready', !!(fbRoomState.p1 || myRole===0));
+      p1Slot.textContent = myRole===0 ? 'P1*' : 'P1';
       statusEl.textContent=p2Ready
-        ? 'P1 & P2 sudah terhubung. Tekan Mulai untuk bermain!'
-        : 'Kamu sudah bergabung (P1). Menunggu P2 bergabung... atau pilih Mode Lokal / Latihan.';
+        ? 'P1 & P2 terhubung di room '+fbRoomId+'! Kamu P'+(myRole+1)+'.'
+        : 'Kamu masuk sebagai P'+(myRole+1)+' (room '+fbRoomId+'). Menunggu pemain kedua...';
     }
     if(p2Ready){
       p2Slot.classList.add('ready');
-      p2Slot.textContent='P2';
+      p2Slot.textContent=myRole===1?'P2*':'P2';
       startBtn.disabled=false;
       startBtn.classList.remove('locked');
     }else{
@@ -1935,27 +2173,33 @@ reset();fit();loop();
 
   joinBtn.addEventListener('click',function(){
     initAudio();
-    joinedLobby=true;
-    syncLobbyUI();
+    claimSlotAuto();
   });
 
   exitBtn.addEventListener('click',function(){
+    var slot = myRole===0 ? 'p1' : 'p2';
+    if(fbEnabled() && netMode==='online'){
+      fbReq('DELETE','/slots/'+slot).catch(function(){});
+    }
     joinedLobby=false;
     cleanupNet();
     netMode='local';
     myRole=0;
     syncHudLabels();
     syncLobbyUI();
-    statusEl.textContent='Kamu keluar dari antrean permainan. Tekan Gabung lagi jika ingin ikut.';
+    statusEl.textContent='Kamu keluar dari room. Tekan Gabung lagi jika ingin ikut.';
   });
 
   startBtn.addEventListener('click',function(){
     if(!isP2Joined()){
-      statusEl.textContent='Pilih Mode Lokal atau Latihan untuk mulai bermain.';
+      statusEl.textContent='Menunggu P2 bergabung, atau pilih Mode Lokal / Latihan.';
       return;
     }
     initAudio();
+    if(fbEnabled())fbReq('PUT','/started',true).catch(function(){});
     lobbyEl.classList.add('hidden');
+    syncHudLabels();
+    hud();
   });
 
   localBtn.addEventListener('click',function(){
@@ -1973,20 +2217,17 @@ reset();fit();loop();
   var resetBtn=document.getElementById('reset');
   if(resetBtn){
     resetBtn.addEventListener('click',function(){
-      if(netMode==='local'||netMode==='practice'){
+      if(netMode==='local'||netMode==='practice'||netMode==='online'){
         lobbyEl.classList.add('hidden');
       }
     },true);
   }
 
   netOpenBtn.addEventListener('click',function(){
-    joinedLobby=false;
     syncLobbyUI();
     lobbyEl.classList.remove('hidden');
   });
 
-  // Sinkronkan slot P2 secara berkala saat status koneksi PeerJS berubah
-  setInterval(syncLobbyUI,400);
   syncLobbyUI();
 })();
 
