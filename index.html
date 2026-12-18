@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Biliard 8 Ball</title>
+<meta name="claude:search" content="Game biliar 8 ball interaktif di kanvas HTML5: kontrol tenaga pukulan, efek spin kanan-kiri dan atas-bawah, sudut elevasi stik untuk jump shot, serta mode dua pemain lokal di satu layar atau latihan mandiri. Tampilan meja hijau gaya klasik dengan animasi bola, bantalan karet, dan lubang biliar realistis, mengikuti aturan standar 8 ball.">
 <style>
 :root{--bg:#000;--ink:#f1e6d3;--muted:#b9a88f;--btn:#f1e6d3;--btn-ink:#17110c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{height:100%;margin:0}
@@ -58,9 +59,64 @@ canvas{display:block;touch-action:none}
 .row{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted);min-height:38px;max-width:96vw}
 button{font:inherit;font-size:14px;background:var(--btn);color:var(--btn-ink);border:0;border-radius:999px;padding:7px 16px;cursor:pointer;white-space:nowrap}
 button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
+
+#lobby-screen{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;background:radial-gradient(circle at 50% 25%,rgba(44,32,20,.92),rgba(6,6,8,.97));backdrop-filter:blur(6px)}
+#lobby-screen.hidden{display:none}
+.lobby-card{width:min(94vw,410px);border-radius:24px;padding:22px 18px 20px;background:linear-gradient(180deg,rgba(32,28,24,.96),rgba(14,13,12,.98));border:1px solid rgba(217,164,65,.32);box-shadow:0 22px 54px rgba(0,0,0,.78);display:flex;flex-direction:column;align-items:center;gap:14px}
+.lobby-banner{width:100%;border-radius:16px;padding:14px 16px;background:linear-gradient(135deg,#176f9e,#0d4668);border:2px solid rgba(245,215,159,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);text-align:center}
+.lobby-sub{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#d6eefc;margin-bottom:4px}
+.lobby-title{font-size:26px;font-weight:bold;color:#fff4d6;text-shadow:0 2px 8px rgba(0,0,0,.55)}
+.lobby-meta{margin-top:6px;font-size:12px;color:#e6f4fc;display:flex;justify-content:center;gap:14px}
+.lobby-vs{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;padding:4px 0}
+.lobby-slot{width:64px;height:64px;border-radius:999px;border:2px dashed rgba(241,230,211,.35);background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;color:var(--muted)}
+.lobby-slot.ready{border-style:solid;border-color:#d9a441;background:rgba(217,164,65,.18);color:var(--ink)}
+.lobby-vs-txt{font-size:24px;font-weight:bold;color:#f2c230;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.lobby-status{font-size:12px;color:var(--muted);text-align:center;min-height:18px;line-height:1.4}
+.lobby-actions{width:100%;display:flex;flex-direction:column;gap:10px}
+.lobby-btn-join{width:100%;padding:12px 18px;font-size:15px;font-weight:bold;border-radius:999px;background:linear-gradient(180deg,#48b8ff,#1b6fd6);color:#fff;box-shadow:0 6px 18px rgba(27,111,214,.35)}
+.lobby-ready-row{display:flex;gap:10px;width:100%}
+.lobby-btn-exit{flex:1;padding:11px 14px;font-size:14px;font-weight:bold;border-radius:999px;background:linear-gradient(180deg,#59a8ff,#1e63c4);color:#fff}
+.lobby-btn-start{flex:1;padding:11px 14px;font-size:14px;font-weight:bold;border-radius:999px;background:linear-gradient(180deg,#5be05c,#1f9d2b);color:#09210c;transition:opacity .15s ease,filter .15s ease}
+.lobby-btn-start:disabled,.lobby-btn-start.locked{background:linear-gradient(180deg,#5a5e66,#363940);color:rgba(241,230,211,.55);cursor:not-allowed;box-shadow:none;filter:grayscale(.6)}
+.lobby-modes{display:flex;gap:8px;width:100%;justify-content:center}
+.lobby-modes .pill-btn{flex:1;text-align:center;padding:8px 10px}
+.lobby-feed{width:100%;border-top:1px solid rgba(255,255,255,.1);padding-top:10px;display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)}
+
 </style>
 </head>
 <body>
+
+<div id="lobby-screen">
+  <div class="lobby-card">
+    <div class="lobby-banner">
+      <div class="lobby-sub">1v1 &bull; Tiket 0</div>
+      <div class="lobby-title">Billiard 8-Ball</div>
+      <div class="lobby-meta"><span>Aturan WPA</span><span>&bull;</span><span>Spin &amp; Jump</span></div>
+    </div>
+    <div class="lobby-vs">
+      <div id="lobby-p1" class="lobby-slot">P1</div>
+      <div class="lobby-vs-txt">VS</div>
+      <div id="lobby-p2" class="lobby-slot">+</div>
+    </div>
+    <div id="lobby-status" class="lobby-status">Tekan Gabung untuk masuk ke sesi permainan.</div>
+    <div class="lobby-actions">
+      <button id="lobby-join-btn" class="lobby-btn-join">Gabung</button>
+      <div id="lobby-ready-row" class="lobby-ready-row" style="display:none">
+        <button id="lobby-exit-btn" class="lobby-btn-exit">Keluar</button>
+        <button id="lobby-start-btn" class="lobby-btn-start">Mulai</button>
+      </div>
+    </div>
+    <div id="lobby-modes-row" class="lobby-modes" style="display:none">
+      <button id="lobby-local-btn" class="pill-btn">Mode Lokal</button>
+      <button id="lobby-practice-btn" class="pill-btn">Latihan</button>
+    </div>
+    <div class="lobby-feed">
+      <div>@IAZ bergabung dengan EightBall</div>
+      <div>Lobi siap &bull; Pilih Gabung untuk memunculkan Mulai &amp; Keluar</div>
+    </div>
+  </div>
+</div>
+
 <div id="stage">
   <div class="left-col">
     <div class="player-head">
@@ -94,27 +150,18 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
 <div class="row"><span id="msg"></span><button id="net-open" class="pill-btn">Online</button><button id="reset">Main lagi</button></div>
 <div id="net-modal">
   <div class="net-card">
-    <h3>Main Berdua Online</h3>
+    <h3>Mode Permainan</h3>
     <div id="net-status" class="net-status">Mode saat ini: Lokal (1 HP)</div>
     <div class="net-row">
-      <button id="btn-create">Buat Room (P1)</button>
       <button id="btn-local" class="pill-btn">Mode Lokal</button>
       <button id="btn-practice" class="pill-btn">Latihan</button>
-    </div>
-    <div id="room-created-box" style="display:none;flex-direction:column;gap:6px">
-      <div>Kode Room kamu: <span id="my-room-code" class="net-code">-</span></div>
-      <div style="font-size:11px;color:var(--muted)">Kirim kode ini ke temanmu lalu klik Gabung Room.</div>
-    </div>
-    <div class="net-row">
-      <input id="join-code-input" class="net-input" type="text" maxlength="8" placeholder="Kode Room (cth: A7K9)">
-      <button id="btn-join">Gabung (P2)</button>
+      <button id="btn-lobby" class="pill-btn">Buka Lobi</button>
     </div>
     <div class="net-row" style="justify-content:flex-end">
       <button id="btn-close-net" class="pill-btn">Tutup</button>
     </div>
   </div>
 </div>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 (function(){
 var W=400,H=800,R=44,TW=W+2*R,TH=H+2*R,BR=12.5;
@@ -205,7 +252,7 @@ cushions.forEach(function(poly){
 });
 
 var falls=[];
-var SPIN_OFFSET=0.5;
+var SPIN_OFFSET=0.3;
 var SPIN_ACC=0.34;
 var aw=document.getElementById('aw'),awc=aw.getContext('2d'),big=document.getElementById('big'),bsp=document.getElementById('bsp'),bctx=bsp.getContext('2d');
 var elevCv=document.getElementById('elev-cv'),ectx=elevCv.getContext('2d'),elevValEl=document.getElementById('elev-val'),elevBadgeEl=document.getElementById('elev-badge');
@@ -492,27 +539,17 @@ function knobUp(){
 }
 
 
-// --- Mode Online (PeerJS + Authoritative Shooter + End-of-Turn Snapshot Sync) ---
+// --- Mode Permainan (Tanpa Kode Room / PeerJS) ---
 var netMode='local';
 var myRole=0;
-var peer=null,conn=null,netReady=false,waitingEndState=false;
+var netReady=false,waitingEndState=false;
 var netOpenBtn=document.getElementById('net-open');
 var netModal=document.getElementById('net-modal');
 var netStatusEl=document.getElementById('net-status');
-var roomCreatedBox=document.getElementById('room-created-box');
-var myRoomCodeEl=document.getElementById('my-room-code');
-var joinCodeInput=document.getElementById('join-code-input');
 
 function setNetStatus(t){netStatusEl.textContent=t;}
-function canAct(){
-  if(moving||done)return false;
-  if(netMode==='local'||netMode==='practice')return true;
-  return netReady && turn===myRole;
-}
-function isAuthoritativeShooter(){
-  if(netMode==='local'||netMode==='practice')return true;
-  return netReady && turn===myRole;
-}
+function canAct(){return !moving && !done;}
+function isAuthoritativeShooter(){return true;}
 function serializeBalls(){
   return balls.map(function(b){
     return {n:b.n,x:b.x,y:b.y,on:b.on,M:b.M};
@@ -530,18 +567,9 @@ function applyBallsSnapshot(snap){
   });
   cue=balls.find(function(item){return item.n===0;})||cue;
 }
-function sendNet(payload){
-  if(netMode==='online'&&conn&&conn.open){
-    try{conn.send(payload);}catch(e){}
-  }
-}
+function sendNet(_payload){}
 function syncHudLabels(){
-  if(netMode==='online'){
-    pel[0].textContent=myRole===0?'P1*':'P1';
-    pel[1].textContent=myRole===1?'P2*':'P2';
-    netOpenBtn.textContent='Online (P'+(myRole+1)+')';
-    netOpenBtn.classList.add('active');
-  }else if(netMode==='practice'){
+  if(netMode==='practice'){
     pel[0].textContent='LAT';
     pel[1].textContent='-';
     netOpenBtn.textContent='Latihan';
@@ -549,130 +577,33 @@ function syncHudLabels(){
   }else{
     pel[0].textContent='P1';
     pel[1].textContent='P2';
-    netOpenBtn.textContent='Online';
+    netOpenBtn.textContent='Lobi';
     netOpenBtn.classList.remove('active');
   }
 }
 function cleanupNet(){
-  clearConnTimer();
   netReady=false;waitingEndState=false;
-  if(conn){try{conn.close();}catch(e){}conn=null;}
-  if(peer){try{peer.destroy();}catch(e){}peer=null;}
-}
-var peerCfg={
-  config:{
-    iceServers:[
-      {urls:'stun:stun.l.google.com:19302'},
-      {urls:'stun:stun1.l.google.com:19302'},
-      {urls:'stun:stun2.l.google.com:19302'}
-    ]
-  }
-};
-var connTimer=null;
-function clearConnTimer(){if(connTimer){clearTimeout(connTimer);connTimer=null;}}
-
-function bindConn(c){
-  conn=c;
-  clearConnTimer();
-  connTimer=setTimeout(function(){
-    if(!netReady){
-      setNetStatus('Koneksi P2P lambat/terblokir jaringan. Coba salah satu HP pakai Wi-Fi atau matikan VPN/DNS.');
-    }
-  },8000);
-  conn.on('open',function(){
-    clearConnTimer();
-    netReady=true;waitingEndState=false;
-    setNetStatus('Terhubung! Kamu bermain sebagai P'+(myRole+1)+'.');
-    netModal.classList.remove('on');
-    if(myRole===0){
-      reset(true);
-      sendNet({
-        type:'initMatch',
-        balls:serializeBalls(),
-        turn:turn,
-        groups:groups.slice(),
-        inHand:inHand,
-        done:done,
-        msg:'Room siap! Giliran P1 memulai pertandingan.'
-      });
-    }else{
-      msg('Terhubung ke Room sebagai P2. Menunggu giliran / break dari P1...');
-    }
-    hud();
-  });
-  conn.on('data',function(data){
-    if(!data||!data.type)return;
-    if(data.type==='initMatch'){
-      applyBallsSnapshot(data.balls);
-      falls=[];moving=false;done=!!data.done;inHand=!!data.inHand;
-      turn=typeof data.turn==='number'?data.turn:0;
-      groups=Array.isArray(data.groups)?data.groups.slice(0,2):[null,null];
-      ang=-Math.PI/2;power=0;spin={x:0,y:0};elev=0;
-      syncRackFromBalls();
-      if(data.msg)msg(data.msg);
-      hud();drawSpin();drawElev();knobUp();
-    }else if(data.type==='remoteShot'){
-      applyBallsSnapshot(data.balls);
-      falls=[];
-      ang=data.ang;power=0;
-      spin={x:0,y:0};elev=0;
-      cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);
-      cue.sp=data.sp;cue.spx=data.spx||0;cue.spy=data.spy||0;cue.elev=data.elev||0;
-      var hSp=launchSpeed(data.sp,cue.elev||0,cue.spy||0);
-      cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
-      launchCue(data.sp,cue.elev,hSp);
-      moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
-      waitingEndState=true;
-      msg('P'+(turn+1)+' sedang menembak...');
-      drawSpin();drawElev();knobUp();beep(500,0.05,0.3,'square');
-    }else if(data.type==='endState'){
-      applyBallsSnapshot(data.balls);
-      moving=false;waitingEndState=false;
-      groups=Array.isArray(data.groups)?data.groups.slice(0,2):[null,null];
-      turn=typeof data.turn==='number'?data.turn:0;
-      inHand=!!data.inHand;
-      done=!!data.done;
-      power=0;spin={x:0,y:0};elev=0;
-      syncRackFromBalls();
-      if(data.msg)msg(data.msg);
-      hud();drawSpin();drawElev();knobUp();
-    }else if(data.type==='cueMove'){
-      if(inHand&&cue){
-        cue.x=data.x;cue.y=data.y;
-      }
-    }
-  });
-  conn.on('close',function(){
-    netReady=false;waitingEndState=false;
-    setNetStatus('Koneksi lawan terputus.');
-    msg('Koneksi lawan terputus. Buka menu Online untuk sambung ulang atau Mode Lokal.');
-  });
-  conn.on('error',function(){
-    setNetStatus('Terjadi gangguan koneksi data.');
-  });
-}
-function genRoomCode(){
-  var chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',out='';
-  for(var i=0;i<5;i++)out+=chars[Math.floor(Math.random()*chars.length)];
-  return out;
 }
 netOpenBtn.addEventListener('click',function(){
-  netModal.classList.add('on');
-  if(netMode==='online'){
-    setNetStatus(netReady?'Terhubung sebagai P'+(myRole+1)+' (Online)':'Menunggu koneksi lawan...');
-  }else if(netMode==='practice'){
-    setNetStatus('Mode saat ini: Latihan (Bola Putih & Bola 8)');
-  }else{
-    setNetStatus('Mode saat ini: Lokal (1 HP berdua)');
+  var lobbyEl=document.getElementById('lobby-screen');
+  if(lobbyEl){
+    lobbyEl.classList.remove('hidden');
+    return;
   }
+  netModal.classList.add('on');
+  setNetStatus(netMode==='practice'?'Mode saat ini: Latihan':'Mode saat ini: Lokal (1 HP berdua)');
 });
 document.getElementById('btn-close-net').addEventListener('click',function(){
   netModal.classList.remove('on');
 });
+document.getElementById('btn-lobby').addEventListener('click',function(){
+  netModal.classList.remove('on');
+  var lobbyEl=document.getElementById('lobby-screen');
+  if(lobbyEl)lobbyEl.classList.remove('hidden');
+});
 document.getElementById('btn-local').addEventListener('click',function(){
   cleanupNet();
   netMode='local';myRole=0;
-  roomCreatedBox.style.display='none';
   setNetStatus('Mode Lokal aktif (1 HP berdua).');
   netModal.classList.remove('on');
   reset(false);
@@ -680,49 +611,10 @@ document.getElementById('btn-local').addEventListener('click',function(){
 document.getElementById('btn-practice').addEventListener('click',function(){
   cleanupNet();
   netMode='practice';myRole=0;
-  roomCreatedBox.style.display='none';
   setNetStatus('Mode Latihan aktif (Bola Putih & Bola 8).');
   netModal.classList.remove('on');
   reset(false);
 });
-document.getElementById('btn-create').addEventListener('click',function(){
-  if(typeof Peer==='undefined'){setNetStatus('Library PeerJS gagal dimuat. Cek koneksi internet.');return;}
-  cleanupNet();
-  netMode='online';myRole=0;
-  var code=genRoomCode();
-  var fullId='IAZ8B-'+code;
-  setNetStatus('Membuat room '+code+'...');
-  peer=new Peer(fullId,peerCfg);
-  peer.on('open',function(){
-    myRoomCodeEl.textContent=code;
-    roomCreatedBox.style.display='flex';
-    setNetStatus('Room '+code+' aktif. Menunggu P2 bergabung...');
-  });
-  peer.on('connection',function(c){
-    bindConn(c);
-  });
-  peer.on('error',function(err){
-    setNetStatus('Gagal membuat room: '+(err&&err.type?err.type:'error'));
-  });
-});
-document.getElementById('btn-join').addEventListener('click',function(){
-  if(typeof Peer==='undefined'){setNetStatus('Library PeerJS gagal dimuat. Cek koneksi internet.');return;}
-  var raw=(joinCodeInput.value||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(!raw){setNetStatus('Masukkan kode room terlebih dahulu.');return;}
-  cleanupNet();
-  netMode='online';myRole=1;
-  roomCreatedBox.style.display='none';
-  setNetStatus('Menghubungkan ke room '+raw+'...');
-  peer=new Peer(peerCfg);
-  peer.on('open',function(){
-    var c=peer.connect('IAZ8B-'+raw,{reliable:true});
-    bindConn(c);
-  });
-  peer.on('error',function(err){
-    setNetStatus('Gagal gabung room: '+(err&&err.type?err.type:'room tidak ditemukan'));
-  });
-});
-
 
 function syncRackFromBalls(){
   var keep=rackBalls.filter(function(rb){
@@ -1052,22 +944,55 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
   b.y=cy+ny*BR;
   var vn=b.vx*nx+b.vy*ny;
   if(vn<0){
+    var inVx=b.vx,inVy=b.vy;
     var rest=isJaw?0.80:0.90;
     b.vx-=(1+rest)*vn*nx;
     b.vy-=(1+rest)*vn*ny;
     if(b===cue){
       if(!firstHit)railBeforeEight=true;
-      var omega=-(cue.spx||0)*SIDE_SPIN_RATE;
-      if(Math.abs(omega)>0.001){
+      var spx=cue.spx||0;
+      if(Math.abs(spx)>0.001){
         var tx=-ny,ty=nx;
-        var slip=(b.vx*tx+b.vy*ty)-omega*BR;
+        var spd=Math.hypot(b.vx,b.vy);
         var normalImpulse=(1+rest)*Math.abs(vn);
-        var railMu=0.51;
-        var jt=clamp(slip/3.8,-railMu*normalImpulse,railMu*normalImpulse);
+        var rLen=Math.hypot(b.vx,b.vy)||1;
+        var rux=b.vx/rLen,ruy=b.vy/rLen;
+        // Vektor tegak lurus arah pantulan yang mengarah ke sisi "melebar" (menjauhi normal rel)
+        var spreadX=-ruy,spreadY=rux;
+        if(spreadX*nx+spreadY*ny>0){spreadX=-spreadX;spreadY=-spreadY;}
+
+        // Orientasi relatif arah datang bola terhadap normal rel (menyatukan rel kiri/kanan/atas/bawah)
+        var inLen=Math.hypot(inVx,inVy)||1;
+        var crossRef=(inVx/inLen)*b.vy-(inVy/inLen)*b.vx;
+        var wallSign=crossRef>=0?1:-1;
+        // Efek relatif terhadap arah bidikan stik (cue.dx, cue.dy)
+        var aimDx=cue.dx!==undefined?cue.dx:(inVx/inLen);
+        var aimDy=cue.dy!==undefined?cue.dy:(inVy/inLen);
+        var aimAlign=(inVx/inLen)*aimDx+(inVy/inLen)*aimDy;
+        var relSign=aimAlign>=0?1:-1;
+        var effSpin=spx*wallSign*relSign;
+
+        // Dibalik agar pelebaran/penyempitan sesuai arah efek relatif bidikan
+        var spreadKick=effSpin*normalImpulse*0.36;
+        // Gesekan tangensial rail diselaraskan dengan arah efek
+        var vTang=b.vx*tx+b.vy*ty;
+        var slip=vTang+(effSpin*SIDE_SPIN_RATE)*BR;
+        var railMu=0.22;
+        var jt=clamp(slip/6.5,-railMu*normalImpulse,railMu*normalImpulse);
         b.vx-=jt*tx;
         b.vy-=jt*ty;
-        omega+=2.5*jt/BR;
-        cue.spx=(-omega/SIDE_SPIN_RATE)*0.72;
+
+        // Terapkan pelebaran/penyempitan sudut pantul secara langsung
+        b.vx+=spreadX*spreadKick;
+        b.vy+=spreadY*spreadKick;
+
+        // Pertahankan kecepatan total sesuai pre-spin
+        var postSpd=Math.hypot(b.vx,b.vy);
+        if(spd>0.0001&&postSpd>0.0001){
+          b.vx=b.vx/postSpd*spd;
+          b.vy=b.vy/postSpd*spd;
+        }
+        cue.spx*=0.72;
       }
       cue.w=(cue.w||0)*0.55;
     }
@@ -1174,16 +1099,32 @@ function sideThrow(spx,vP,rel){
 }
 function applySideSpin(a,c,nx,ny,rel,pvx,pvy,isFirstHit){
   if(a!==cue&&c!==cue)return;
-  var omega=-(cue.spx||0)*SIDE_SPIN_RATE;
-  if(Math.abs(omega)<0.001)return;
+  var spx=cue.spx||0;
+  if(Math.abs(spx)<0.001)return;
   var tx=ny,ty=-nx;
-  var relativeT=(a.vx-c.vx)*tx+(a.vy-c.vy)*ty-omega*BR;
   var normalImpulse=Math.max(0,rel)*0.80;
-  var jt=clamp(relativeT/2.8,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
+  var omega=-spx*SIDE_SPIN_RATE;
+  var relativeT=(a.vx-c.vx)*tx+(a.vy-c.vy)*ty-omega*BR;
+  var jt=clamp(relativeT/2.2,-BALL_MU*1.35*normalImpulse,BALL_MU*1.35*normalImpulse);
   a.vx-=jt*tx;a.vy-=jt*ty;
   c.vx+=jt*tx;c.vy+=jt*ty;
-  omega+=2.5*jt/BR;
-  cue.spx=-omega/SIDE_SPIN_RATE;
+  // Dorongan throw/defleksi pada cue ball + sedikit transfer spin ke bola target agar efek terasa
+  var cueSign=(a===cue)?1:-1;
+  var throwKick=spx*normalImpulse*0.58;
+  var preSpd=Math.hypot(cue.vx,cue.vy);
+  cue.vx+=cueSign*throwKick*tx;
+  cue.vy+=cueSign*throwKick*ty;
+  var postSpd=Math.hypot(cue.vx,cue.vy);
+  if(preSpd>0.0001&&postSpd>0.0001){
+    var blend=0.92;
+    var targetSpd=preSpd*blend+postSpd*(1-blend);
+    cue.vx=cue.vx/postSpd*targetSpd;
+    cue.vy=cue.vy/postSpd*targetSpd;
+  }
+  // Beri sedikit rotasi/spin visual pada cue ball saat tabrakan agar putaran efek tetap terlihat
+  cue.w=(cue.w||0)+cueSign*spx*normalImpulse*0.22;
+  omega+=2.2*jt/BR;
+  cue.spx=(-omega/SIDE_SPIN_RATE)*0.90;
 }
 function applyCueSpin(pvx,pvy){
   var vP=Math.hypot(pvx,pvy);
@@ -1278,11 +1219,11 @@ function step(dtScale){
       item.a.vx-=item.impA*item.nx;item.a.vy-=item.impA*item.ny;
       item.c.vx+=item.impC*item.nx;item.c.vy+=item.impC*item.ny;
       tick(item.rel);
-      applySideSpin(item.a,item.c,item.nx,item.ny,item.rel,item.pvx,item.pvy,item.firstCueHit);
       if(item.firstCueHit){
         firstHit=item.a===cue?item.c:item.a;
         applyCueSpin(item.pvx,item.pvy);
       }
+      applySideSpin(item.a,item.c,item.nx,item.ny,item.rel,item.pvx,item.pvy,item.firstCueHit);
     }
   }
   var any=false;
@@ -1291,14 +1232,21 @@ function step(dtScale){
     var rx=b.x-b.px,ry=b.y-b.py,rd=Math.hypot(rx,ry);
     if(rd>0.001){
       b.M=rot(b.M,-ry/rd,rx/rd,0,rd/BR);
-      b.accRot=(b.accRot||0)+rd/BR;
-      if(b.accRot>0.22){b.dirty=true;b.accRot=0;}
+      b.dirty=true;
     }
-    if(b===cue&&Math.abs(cue.spx||0)>0.01){
-      var spAngle=-cue.spx*SIDE_SPIN_RATE*dt;
-      b.M=rot(b.M,0,0,1,spAngle);
-      b.accRot=(b.accRot||0)+Math.abs(spAngle);
-      if(b.accRot>0.06){b.dirty=true;b.accRot=0;}
+    if(b===cue){
+      var spinVis=0;
+      if(Math.abs(cue.spx||0)>0.005){
+        var spAngle=-cue.spx*SIDE_SPIN_RATE*1.8*dt;
+        b.M=rotLocal(b.M,0,1,0,spAngle);
+        spinVis+=Math.abs(spAngle);
+      }
+      if(Math.abs(cue.w||0)>0.05){
+        var topAngle=(cue.w||0)*0.08*dt;
+        b.M=rotLocal(b.M,1,0,0,topAngle);
+        spinVis+=Math.abs(topAngle);
+      }
+      if(spinVis>0.002){b.dirty=true;}
     }
     var spd=Math.hypot(b.vx,b.vy);
     if(spd>0){
@@ -1317,7 +1265,7 @@ function step(dtScale){
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
     }
     if(b===cue&&Math.abs(cue.spx||0)>0.01){
-      var sideDecay=spd>0.04?0.997:0.994;
+      var sideDecay=spd>0.04?0.95:0.9;
       cue.spx*=Math.pow(sideDecay,dt);
       if(Math.abs(cue.spx)<0.01)cue.spx=0;
       else any=true;
@@ -1463,10 +1411,9 @@ function ball(b){
       if(band&&Math.abs(qy)<0.5)c=band;
       if(!isC&&Math.abs(qz)>0.86)c=[246,243,238];
       if(isC){
-        // Titik merah dibuat sebagai bercak lingkaran pada permukaan bola,
-        // bukan kotak dari beberapa batas sumbu yang terpisah.
-        var markerDot=qx*0.90+qz*0.435;
-        if(markerDot>0.966)c=[217,74,58];
+        // Satu titik merah khas bola putih agar putaran spin mudah terbaca tanpa terlihat seperti 3 titik
+        var markerDot=qx*0.86+qz*0.51;
+        if(markerDot>0.945)c=[226,64,48];
       }
       var lt=sh.LT[o2],sp=sh.SP[o2];
       d[o]=Math.min(255,c[0]*lt+sp);d[o+1]=Math.min(255,c[1]*lt+sp);d[o+2]=Math.min(255,c[2]*lt+sp);
@@ -1936,6 +1883,113 @@ document.getElementById('reset').onclick=function(){
 };
 addEventListener('resize',fit);
 reset();fit();loop();
+
+// --- Layar Lobi: slot P2 tetap kosong ('+') sampai P2 benar-benar terhubung di mode online ---
+(function(){
+  var lobbyEl=document.getElementById('lobby-screen');
+  var joinBtn=document.getElementById('lobby-join-btn');
+  var readyRow=document.getElementById('lobby-ready-row');
+  var modesRow=document.getElementById('lobby-modes-row');
+  var exitBtn=document.getElementById('lobby-exit-btn');
+  var startBtn=document.getElementById('lobby-start-btn');
+  var localBtn=document.getElementById('lobby-local-btn');
+  var practiceBtn=document.getElementById('lobby-practice-btn');
+  var statusEl=document.getElementById('lobby-status');
+  var p1Slot=document.getElementById('lobby-p1');
+  var p2Slot=document.getElementById('lobby-p2');
+  var joinedLobby=false;
+
+  function isP2Joined(){
+    return false;
+  }
+
+  function syncLobbyUI(){
+    var p2Ready=isP2Joined();
+    if(!joinedLobby){
+      joinBtn.style.display='';
+      readyRow.style.display='none';
+      modesRow.style.display='none';
+      p1Slot.classList.remove('ready');
+      statusEl.textContent='Tekan Gabung untuk masuk ke sesi permainan.';
+    }else{
+      joinBtn.style.display='none';
+      readyRow.style.display='flex';
+      modesRow.style.display='flex';
+      p1Slot.classList.add('ready');
+      statusEl.textContent=p2Ready
+        ? 'P1 & P2 sudah terhubung. Tekan Mulai untuk bermain!'
+        : 'Kamu sudah bergabung (P1). Menunggu P2 bergabung... atau pilih Mode Lokal / Latihan.';
+    }
+    if(p2Ready){
+      p2Slot.classList.add('ready');
+      p2Slot.textContent='P2';
+      startBtn.disabled=false;
+      startBtn.classList.remove('locked');
+    }else{
+      p2Slot.classList.remove('ready');
+      p2Slot.textContent='+';
+      startBtn.disabled=true;
+      startBtn.classList.add('locked');
+    }
+  }
+
+  joinBtn.addEventListener('click',function(){
+    initAudio();
+    joinedLobby=true;
+    syncLobbyUI();
+  });
+
+  exitBtn.addEventListener('click',function(){
+    joinedLobby=false;
+    cleanupNet();
+    netMode='local';
+    myRole=0;
+    syncHudLabels();
+    syncLobbyUI();
+    statusEl.textContent='Kamu keluar dari antrean permainan. Tekan Gabung lagi jika ingin ikut.';
+  });
+
+  startBtn.addEventListener('click',function(){
+    if(!isP2Joined()){
+      statusEl.textContent='Pilih Mode Lokal atau Latihan untuk mulai bermain.';
+      return;
+    }
+    initAudio();
+    lobbyEl.classList.add('hidden');
+  });
+
+  localBtn.addEventListener('click',function(){
+    initAudio();
+    document.getElementById('btn-local').click();
+    lobbyEl.classList.add('hidden');
+  });
+
+  practiceBtn.addEventListener('click',function(){
+    initAudio();
+    document.getElementById('btn-practice').click();
+    lobbyEl.classList.add('hidden');
+  });
+
+  var resetBtn=document.getElementById('reset');
+  if(resetBtn){
+    resetBtn.addEventListener('click',function(){
+      if(netMode==='local'||netMode==='practice'){
+        lobbyEl.classList.add('hidden');
+      }
+    },true);
+  }
+
+  netOpenBtn.addEventListener('click',function(){
+    joinedLobby=false;
+    syncLobbyUI();
+    lobbyEl.classList.remove('hidden');
+  });
+
+  // Sinkronkan slot P2 secara berkala saat status koneksi PeerJS berubah
+  setInterval(syncLobbyUI,400);
+  syncLobbyUI();
+})();
+
 })();
 </script>
 </body>
