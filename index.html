@@ -1263,8 +1263,8 @@ function step(dtScale){
           if(rel>0){
             var firstCueHit=!firstHit&&(a===cue||c===cue);
             var pvx=cue.vx,pvy=cue.vy;
-            var impA=(a===cue)?rel*0.80:rel*0.80;
-            var impC=(c!==cue)?rel*0.80:rel*0.80;
+            var impA=(a===cue)?rel*0.85:rel*0.85;
+            var impC=(c!==cue)?rel*0.85:rel*0.85;
             impulses.push({
               a:a,c:c,nx:nx,ny:ny,rel:rel,impA:impA,impC:impC,
               firstCueHit:firstCueHit,pvx:pvx,pvy:pvy
