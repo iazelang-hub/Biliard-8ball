@@ -56,7 +56,8 @@ canvas{display:block;touch-action:none}
 .t-empty{font-size:10px;color:var(--muted);text-align:center;line-height:1.25;padding:0 2px}
 
 #bsp{width:min(54vw,210px);height:min(54vw,210px);touch-action:none;cursor:pointer}
-.row{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted);min-height:38px;max-width:96vw}
+#top-bar{display:flex;gap:10px;align-items:center;justify-content:flex-end;width:min(96vw,480px);min-height:34px;padding:2px 4px;box-sizing:border-box}
+.row{display:flex;gap:10px;align-items:center;justify-content:center;font-size:13px;color:var(--muted);min-height:32px;max-width:96vw;text-align:center}
 button{font:inherit;font-size:14px;background:var(--btn);color:var(--btn-ink);border:0;border-radius:999px;padding:7px 16px;cursor:pointer;white-space:nowrap}
 button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
 
@@ -117,6 +118,7 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
   </div>
 </div>
 
+<div id="top-bar"><button id="net-open" class="pill-btn">Online</button><button id="reset">Main lagi</button></div>
 <div id="stage">
   <div class="left-col">
     <div class="player-head">
@@ -147,7 +149,7 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
     </div>
   </div>
 </div>
-<div class="row"><span id="msg"></span><button id="net-open" class="pill-btn">Online</button><button id="reset">Main lagi</button></div>
+<div class="row"><span id="msg"></span></div>
 <div id="net-modal">
   <div class="net-card">
     <h3>Mode Permainan</h3>
@@ -157,7 +159,8 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
       <button id="btn-practice" class="pill-btn">Latihan</button>
       <button id="btn-lobby" class="pill-btn">Buka Lobi</button>
     </div>
-    <div class="net-row" style="justify-content:flex-end">
+    <div class="net-row" style="justify-content:space-between">
+      <button id="btn-resync" class="pill-btn">Sinkron Ulang</button>
       <button id="btn-close-net" class="pill-btn">Tutup</button>
     </div>
   </div>
@@ -261,43 +264,72 @@ var balls,cue,turn,groups,ang,power,spin,elev,moving,done,inHand,firstHit,railBe
 var AC=null;
 function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();}
 function beep(f,d,v,t){if(!AC)return;var o=AC.createOscillator(),g=AC.createGain();o.type=t||'sine';o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}
+var clackBuf=null,clackLim=null,lastTickT=0;
+function getClackNodes(){
+  if(!clackBuf&&AC){
+    var len=Math.floor(AC.sampleRate*0.0045);
+    clackBuf=AC.createBuffer(1,len,AC.sampleRate);
+    var data=clackBuf.getChannelData(0);
+    for(var i=0;i<len;i++){
+      data[i]=(Math.random()*2-1)*Math.exp(-i/(len*0.14));
+    }
+  }
+  if(!clackLim&&AC){
+    clackLim=AC.createDynamicsCompressor();
+    clackLim.threshold.value=-10;
+    clackLim.knee.value=6;
+    clackLim.ratio.value=10;
+    clackLim.attack.value=0.0005;
+    clackLim.release.value=0.04;
+    clackLim.connect(AC.destination);
+  }
+  return clackLim||AC.destination;
+}
 function tick(v){
   if(!AC)return;
   var spd=Math.abs(v);
   if(spd<0.15)return;
   var now=AC.currentTime;
-  var vol=Math.min(0.9,Math.pow(Math.min(1,spd/30),0.68)*0.85+0.06);
-  var jit=0.96+Math.random()*0.08;
+  // Sedikit pembatas agar tabrakan beruntun saat break tetap rapi tanpa pecah
+  if(now-lastTickT<0.003)return;
+  lastTickT=now;
+  var out=getClackNodes();
+  var intensity=Math.max(0,Math.min(1,spd/28));
+  var vol=Math.min(0.88,Math.pow(intensity,0.72)*0.82+0.05);
+  var jit=0.95+Math.random()*0.10;
 
-  var o1=AC.createOscillator(),o2=AC.createOscillator(),g1=AC.createGain(),g2=AC.createGain();
-  o1.type='triangle';o2.type='sine';
-  o1.frequency.setValueAtTime(940*jit,now);
-  o1.frequency.exponentialRampToValueAtTime(760*jit,now+0.011);
-  o2.frequency.setValueAtTime(1620*jit,now);
-  o2.frequency.exponentialRampToValueAtTime(1250*jit,now+0.008);
+  // Mode resonansi khas bola resin fenolik biliar asli (clack tajam & singkat)
+  var modes=[
+    {f:2150*jit,a:0.30,d:0.014},
+    {f:3380*jit*(0.98+Math.random()*0.04),a:0.42*(0.65+0.5*intensity),d:0.009},
+    {f:4820*jit*(0.97+Math.random()*0.06),a:0.32*(0.35+0.8*intensity),d:0.0055},
+    {f:6650*jit,a:0.18*(0.2+0.9*intensity),d:0.0035}
+  ];
+  for(var i=0;i<modes.length;i++){
+    var m=modes[i];
+    var osc=AC.createOscillator(),gn=AC.createGain();
+    osc.type='sine';
+    osc.frequency.setValueAtTime(m.f,now);
+    gn.gain.setValueAtTime(0.0001,now);
+    gn.gain.linearRampToValueAtTime(vol*m.a,now+0.00035);
+    gn.gain.exponentialRampToValueAtTime(0.0001,now+m.d);
+    osc.connect(gn);gn.connect(out);
+    osc.start(now);osc.stop(now+m.d+0.002);
+  }
 
-  g1.gain.setValueAtTime(0.001,now);
-  g1.gain.linearRampToValueAtTime(vol*0.65,now+0.0008);
-  g1.gain.exponentialRampToValueAtTime(0.0008,now+0.014);
-
-  g2.gain.setValueAtTime(0.001,now);
-  g2.gain.linearRampToValueAtTime(vol*0.35,now+0.0006);
-  g2.gain.exponentialRampToValueAtTime(0.0008,now+0.010);
-
-  o1.connect(g1);g1.connect(AC.destination);
-  o2.connect(g2);g2.connect(AC.destination);
-  o1.start(now);o1.stop(now+0.016);
-  o2.start(now);o2.stop(now+0.012);
-
-  var len=Math.floor(AC.sampleRate*0.005);
-  var buf=AC.createBuffer(1,len,AC.sampleRate);
-  var data=buf.getChannelData(0);
-  for(var i=0;i<len;i++){data[i]=(Math.random()*2-1)*Math.exp(-i/(len*0.18));}
-  var src=AC.createBufferSource();src.buffer=buf;
-  var flt=AC.createBiquadFilter();flt.type='bandpass';flt.frequency.value=1850*jit;flt.Q.value=1.3;
-  var gn=AC.createGain();gn.gain.setValueAtTime(vol*0.95,now);gn.gain.exponentialRampToValueAtTime(0.001,now+0.005);
-  src.connect(flt);flt.connect(gn);gn.connect(AC.destination);
-  src.start(now);
+  // Transien klik permukaan bola yang sangat tajam (1.5-4 ms)
+  if(clackBuf){
+    var src=AC.createBufferSource();src.buffer=clackBuf;
+    var bp=AC.createBiquadFilter();bp.type='bandpass';
+    bp.frequency.value=(2800+intensity*1600)*jit;
+    bp.Q.value=1.8;
+    var ng=AC.createGain();
+    ng.gain.setValueAtTime(0.0001,now);
+    ng.gain.linearRampToValueAtTime(vol*(0.55+0.55*intensity),now+0.0002);
+    ng.gain.exponentialRampToValueAtTime(0.0001,now+0.0038);
+    src.connect(bp);bp.connect(ng);ng.connect(out);
+    src.start(now);
+  }
 }
 function thud(v){if(Math.abs(v)>0.8)beep(135,0.08,Math.min(0.25,Math.abs(v)*0.03));}
 function plop(){beep(200,0.2,0.28);}
@@ -402,7 +434,7 @@ function hud(){syncHudLabels();[0,1].forEach(function(i){
 
 function fit(){
   var dpr=window.devicePixelRatio||1;
-  var s=Math.min((innerWidth-108)/TW,(innerHeight-145)/(TH+rackH));
+  var s=Math.min((innerWidth-108)/TW,(innerHeight-170)/(TH+rackH));
   cv.style.width=TW*s+'px';cv.style.height=TH*s+'px';
   cv.width=TW*dpr;cv.height=TH*dpr;
   ctx.setTransform(cv.width/TW,0,0,cv.height/TH,0,0);
@@ -596,13 +628,55 @@ var fbClientId = (function(){
 var fbPollTimer = null;
 var fbLastShotSeq = 0;
 var fbLastEndSeq = 0;
+var fbLastMoveSeq = 0;
 var fbLastCueSeq = 0;
 var fbLastAimSeq = 0;
 var fbLastInitSeq = 0;
 var fbLastAimSendT = 0;
+var fbWaitEndSince = 0;
+var fbMatchId = '';
 var fbRoomState = {p1:null, p2:null, started:false, seq:0};
 var fbSlotEtag = {p1:null, p2:null};
 var fbRemoteShotAnim = null;
+
+var MATCH_STALE_MS = 10 * 60 * 1000; // 10 menit
+
+function clearRoomTransientPaths(){
+  if(!fbEnabled())return Promise.resolve();
+  return Promise.all([
+    fbReq('DELETE','/lastShot').catch(function(){}),
+    fbReq('DELETE','/lastEnd').catch(function(){}),
+    fbReq('DELETE','/aimState').catch(function(){}),
+    fbReq('DELETE','/cueMove').catch(function(){})
+  ]);
+}
+
+function resetRoomForNewMatch(reasonMsg){
+  fbMatchId = 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
+  fbLastMoveSeq = 0; fbLastShotSeq = 0; fbLastEndSeq = 0; fbLastCueSeq = 0; fbLastAimSeq = 0;
+  fbRemoteShotAnim = null; waitingEndState = false; fbWaitEndSince = 0;
+  reset(true);
+  if(!fbEnabled())return Promise.resolve();
+  var initRec = {
+    from: fbClientId,
+    seq: Date.now() + Math.random(),
+    matchId: fbMatchId,
+    type: 'initMatch',
+    balls: serializeBalls(),
+    turn: turn,
+    groups: groups.slice(),
+    inHand: inHand,
+    done: done,
+    msg: reasonMsg || 'Match baru dimulai. Giliran P1 menembak.'
+  };
+  fbLastInitSeq = initRec.seq;
+  return clearRoomTransientPaths().then(function(){
+    return Promise.all([
+      fbReq('PUT','/started',true).catch(function(){}),
+      fbReq('PUT','/initMatch',initRec).catch(function(){})
+    ]);
+  });
+}
 
 function fbEnabled(){
   return typeof FB_CONFIG.databaseURL === 'string' && FB_CONFIG.databaseURL.trim().startsWith('https://');
@@ -638,7 +712,7 @@ function fbReq(method, path, body, opts){
 function sendNet(payload){
   if(netMode!=='online' || !fbEnabled() || !payload)return;
   var seq = Date.now() + Math.random();
-  var rec = Object.assign({from:fbClientId, seq:seq}, payload);
+  var rec = Object.assign({from:fbClientId, matchId:fbMatchId, seq:seq}, payload);
   if(payload.type==='remoteShot'){
     fbLastShotSeq = seq;
     fbReq('PUT','/lastShot',rec).catch(function(){});
@@ -879,7 +953,7 @@ cv.addEventListener('pointermove',function(e){
     if(dist>60){var da=a-lastA;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;ang+=da;}
     else ang+=(e.clientX-lastX)*0.005;
     lastA=a;lastX=e.clientX;
-    if(netMode==='online'&&turn===myRole)sendNet({type:'aimState',ang:ang,power:power,spin:spin,elev:elev,inHand:inHand});
+    if(netMode==='online'&&netReady&&turn===myRole)sendNet({type:'aimState',ang:ang,power:power,spin:spin,elev:elev,inHand:inHand});
   }
 });
 function endDrag(e){
@@ -894,29 +968,29 @@ function endDrag(e){
 cv.addEventListener('wheel',function(e){e.preventDefault();ang+=e.deltaY*0.0008;},{passive:false});
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
 
-function setP(e){power=Math.max(0,Math.min(1,(e.clientY-py0)/Math.max(40,pw.clientHeight*0.55)));knobUp();}
+function setP(e){var travel=Math.max(44,pw.clientHeight*0.78);power=Math.max(0,Math.min(1,(e.clientY-py0)/travel));knobUp();}
 pw.addEventListener('pointerdown',function(e){if(!canAct())return;initAudio();pw.setPointerCapture(e.pointerId);sliding=true;py0=e.clientY;power=0;knobUp();});
 pw.addEventListener('pointermove',function(e){
   if(sliding){
     setP(e);
-    if(netMode==='online'&&turn===myRole)sendNet({type:'aimState',ang:ang,power:power,spin:spin,elev:elev,inHand:inHand});
+    if(netMode==='online'&&netReady&&turn===myRole)sendNet({type:'aimState',ang:ang,power:power,spin:spin,elev:elev,inHand:inHand});
   }
 });
 pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=30;
-function powerToSpeed(p){return MAX_SPEED*p;}
+var MAX_SPEED=34;
+function powerToSpeed(p){var c=Math.max(0,Math.min(1,p));return MAX_SPEED*(0.22*c+0.78*Math.pow(c,0.72));}
 function shoot(p){
   var v=powerToSpeed(p);
   var shotElev=elev||0;
   var hSp=launchSpeed(v,shotElev,spin.y);
-  cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;cue.elev=shotElev;
+  cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;cue.elev=shotElev;cue.swerveDist=0;
   spin={x:0,y:0};elev=0;drawSpin();drawElev();
   cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
   launchCue(v,shotElev,hSp);
-  moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');beep(500,0.05,0.3,'square');
+  moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');
   if(netMode==='online'&&turn===myRole){
     sendNet({
       type:'remoteShot',
@@ -1078,7 +1152,7 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
         var effSpin=spx*wallSign*relSign;
 
         // Diselaraskan agar efek kanan/kiri memantul ke arah yang sesuai
-        var spreadKick=-effSpin*normalImpulse*0.36;
+        var spreadKick=effSpin*normalImpulse*0.36;
         // Gesekan tangensial rail diselaraskan dengan arah efek
         var vTang=b.vx*tx+b.vy*ty;
         var slip=vTang+(effSpin*SIDE_SPIN_RATE)*BR;
@@ -1126,7 +1200,15 @@ function collideKnuckle(b,kn){
   }
 }
 
-function curveK(elev){var e=Math.max(0,Math.min(1,(elev||0)/75));return 0.0064*e*e;}
+function curveK(elev){
+  var e=Math.max(0,Math.min(1,((elev||0)-8)/67));
+  return e>0 ? 0.0068*e*e : 0;
+}
+function swerveRate(spx,elev){
+  // Di canvas 2D (y ke bawah), sudut berkurang (-da) = searah jarum jam = belok ke KANAN.
+  // Efek kanan (spx > 0) harus menghasilkan laju negatif (-curveK) agar melengkung ke kanan.
+  return -(spx||0) * curveK(elev||0);
+}
 
 function traceArc(x0,y0,a0,k,jp){
   var ds=3,x=x0,y=y0,a=a0,pts=[[x0,y0]],found=null;
@@ -1171,11 +1253,11 @@ function traceArc(x0,y0,a0,k,jp){
 
 function smoothstep(e0,e1,x){var t=Math.max(0,Math.min(1,(x-e0)/(e1-e0)));return t*t*(3-2*t);}
 function cueSpinKick(w){
-  return w*2/7;
+  return w*0.26;
 }
 function cueFriction(v,w,dt){
   var A=SPIN_ACC*dt,u=v-w;
-  if(Math.abs(u)>3.5*A){var sg=u>0?1:-1;return {v:Math.max(0,v-sg*A),w:w+sg*2.5*A};}
+  if(Math.abs(u)>3.5*A){var sg=u>0?1:-1;return {v:Math.max(0,v-sg*A),w:w+sg*2.2*A};}
   if(Math.abs(u)>0.001){var r=(5*v+2*w)/7;v=r;}
   var dragT=smoothstep(0.5,5,v);
   var nv=Math.max(0,v*Math.pow(0.9945+(0.9968-0.9945)*dragT,dt)-0.010*dt);
@@ -1183,8 +1265,12 @@ function cueFriction(v,w,dt){
 }
 function launchSpin(hSp){
   var sy=cue.spy||0;
-  cue.w=-sy*2.5*SPIN_OFFSET*hSp;
-  cue.followBoost=-sy*Math.min(0.45,Math.abs(sy)*0.38+0.12);
+  // Kalibrasi halus agar follow & draw terasa natural, tidak berlebihan
+  cue.w=-sy*1.35*hSp;
+  cue.followBoost=-sy*Math.min(0.28,Math.abs(sy)*0.22+0.06);
+  // Simpan sumbu putar awal agar tidak loncat/berbalik saat memantul atau mundur (draw)
+  var dx=cue.dx||0,dy=cue.dy||-1,dl=Math.hypot(dx,dy)||1;
+  cue.wx=-dy/dl;cue.wy=dx/dl;
 }
 function flightSpin(sy,v0,dist,sv){
   var v=v0,w=-sy*2.5*SPIN_OFFSET*(sv===undefined?v0:sv),d=0,n=0;
@@ -1226,27 +1312,44 @@ function applySideSpin(a,c,nx,ny,rel,pvx,pvy,isFirstHit){
     cue.vx=cue.vx/postSpd*targetSpd;
     cue.vy=cue.vy/postSpd*targetSpd;
   }
-  // Beri sedikit rotasi/spin visual pada cue ball saat tabrakan agar putaran efek tetap terlihat
-  cue.w=(cue.w||0)+cueSign*spx*normalImpulse*0.22;
+  // (Diperbaiki) Efek kanan/kiri HANYA memengaruhi rotasi samping (cue.spx), bukan cue.w.
+  // cue.w khusus untuk rotasi maju/mundur (top/back-spin) & model gesekan menggelinding;
+  // mencampurnya dengan spin kanan/kiri menyebabkan bola putih terlihat "membalik" arah
+  // putarannya secara tidak natural tepat setelah tabrakan saat memakai efek kanan/kiri.
   omega+=2.2*jt/BR;
   cue.spx=(-omega/SIDE_SPIN_RATE)*0.90;
 }
 function applyCueSpin(pvx,pvy){
   var vP=Math.hypot(pvx,pvy);
-  if(vP<0.5)return;
+  if(vP<0.55)return;
+  var sy=cue.spy||0;
   var kick=cueSpinKick(cue.w||0);
-  if(Math.abs(kick)<0.05)return;
-  cue.pk={x:pvx/vP*kick,y:pvy/vP*kick,t:Math.max(6,Math.min(45,Math.abs(kick)/SPIN_ACC))};
+  // Batas ringan agar draw/follow tetap terasa tapi tidak "terbang" atau melesat terlalu jauh
+  if(sy>0.18){
+    var minDraw=-Math.min(vP*0.42, sy*Math.max(0.8, vP*0.18));
+    if(kick>minDraw)kick=minDraw;
+  }else if(sy<-0.18){
+    var minFollow=Math.min(vP*0.26, (-sy)*Math.max(0.5, vP*0.12));
+    if(kick<minFollow)kick=minFollow;
+  }
+  var cap=vP*0.48;
+  if(kick>cap)kick=cap;
+  if(kick<-cap)kick=-cap;
+  if(Math.abs(kick)<0.08)return;
+  cue.pk={x:pvx/vP*kick,y:pvy/vP*kick,t:Math.max(7,Math.min(34,Math.abs(kick)/SPIN_ACC))};
 }
 
 function step(dtScale){
   var dt=Math.max(0.25,Math.min(1.35,dtScale||1));
   var N=8;balls.forEach(function(b){b.px=b.x;b.py=b.y;});
   if(cue&&cue.pk&&cue.on){
-    var fr=Math.min(1,dt/cue.pk.t);
-    cue.vx+=cue.pk.x*fr;cue.vy+=cue.pk.y*fr;
-    cue.pk.x-=cue.pk.x*fr;cue.pk.y-=cue.pk.y*fr;cue.pk.t-=dt;
-    if(cue.pk.t<=0.001)cue.pk=null;
+    var stepsLeft=Math.max(1,cue.pk.t);
+    var fr=Math.min(1,dt/stepsLeft);
+    var dvx=cue.pk.x*fr,dvy=cue.pk.y*fr;
+    cue.vx+=dvx;cue.vy+=dvy;
+    cue.pk.x-=dvx;cue.pk.y-=dvy;
+    cue.pk.t=Math.max(0,stepsLeft-dt);
+    if(cue.pk.t<=0.05)cue.pk=null;
   }
   if(cue&&cue.on&&((cue.z||0)>0||(cue.vz||0)>0)){
     var grav=JUMP_G*dt;
@@ -1260,9 +1363,14 @@ function step(dtScale){
   for(var s=0;s<N;s++){
     for(var i=0;i<balls.length;i++){
       var b=balls[i];if(!b.on)continue;
-      if(b===cue&&!firstHit&&cue.spx){
-        var a=-cue.spx*curveK(cue.elev)*Math.hypot(b.vx,b.vy)*dt/N,c=Math.cos(a),sn=Math.sin(a),vx=b.vx*c-b.vy*sn;
-        b.vy=b.vx*sn+b.vy*c;b.vx=vx;
+      if(b===cue&&!firstHit&&cue.spx&&(cue.elev||0)>=10){
+        var stepDist=Math.hypot(b.vx,b.vy)*dt/N;
+        var a=swerveRate(cue.spx,cue.elev)*stepDist;
+        var c=Math.cos(a),sn=Math.sin(a);
+        var nvx=b.vx*c-b.vy*sn;
+        var nvy=b.vx*sn+b.vy*c;
+        b.vx=nvx;b.vy=nvy;
+        cue.swerveDist=(cue.swerveDist||0)+stepDist;
       }
       b.x+=(b.vx*dt)/N;b.y+=(b.vy*dt)/N;
 
@@ -1341,14 +1449,31 @@ function step(dtScale){
     }
     if(b===cue){
       var spinVis=0;
+      // Efek kanan/kiri diputar pada sumbu depan-belakang arah bidikan (-dx, -dy, 0):
+      // efek kanan (spx > 0) memutar sisi depan bola dari kanan ke kiri,
+      // efek kiri (spx < 0) memutar dari kiri ke kanan, dengan kecepatan sebanding besarnya efek.
       if(Math.abs(cue.spx||0)>0.005){
-        var spAngle=-cue.spx*SIDE_SPIN_RATE*1.8*dt;
-        b.M=rotLocal(b.M,0,1,0,spAngle);
+        var sdx=cue.dx,sdy=cue.dy;
+        if(sdx===undefined||sdy===undefined){sdx=0;sdy=-1;}
+        var sdl=Math.hypot(sdx,sdy)||1;
+        var sax=-sdx/sdl,say=-sdy/sdl;
+        var spAngle=-cue.spx*0.28*dt;
+        b.M=rot(b.M,sax,say,0,spAngle);
         spinVis+=Math.abs(spAngle);
       }
-      if(Math.abs(cue.w||0)>0.05){
-        var topAngle=(cue.w||0)*0.08*dt;
-        b.M=rotLocal(b.M,1,0,0,topAngle);
+      // Efek atas/bawah memakai sumbu putar yang stabil (cue.wx, cue.wy) dan komponen
+      // kecepatan searah sumbu tersebut (vAlong), sehingga tidak loncat/berbalik saat
+      // draw/back-spin mundur atau bola hampir berhenti.
+      var wx=cue.wx,wy=cue.wy;
+      if(wx===undefined||wy===undefined){
+        if(rd>0.001){wx=-ry/rd;wy=rx/rd;}
+        else{wx=1;wy=0;}
+      }
+      var vAlong=b.vx*wy-b.vy*wx;
+      var wDev=(cue.w||0)-vAlong;
+      if(Math.abs(wDev)>0.05){
+        var topAngle=wDev*(dt/BR);
+        b.M=rot(b.M,wx,wy,0,topAngle);
         spinVis+=Math.abs(topAngle);
       }
       if(spinVis>0.002){b.dirty=true;}
@@ -1360,20 +1485,32 @@ function step(dtScale){
         nspd=spd;
       }else if(b===cue&&!firstHit){
         var cf=cueFriction(spd,cue.w||0,dt);nspd=cf.v;cue.w=cf.w;
-        }else{
+      }else{
         var dragT=smoothstep(0.5,5,spd);
         var drag=Math.pow(0.9945+(0.9968-0.9945)*dragT,dt);
         var decel=0.010*dt;
         nspd=Math.max(0,spd*drag-decel);
+        if(b===cue){
+          // Terus perbarui cue.w menuju kecepatan gelinding alami setelah menabrak bola
+          var ax=cue.wx!==undefined?cue.wx:1,ay=cue.wy!==undefined?cue.wy:0;
+          var targetW=(b.vx*ay-b.vy*ax)*(nspd/spd);
+          var uW=targetW-(cue.w||0);
+          var maxDW=2.2*SPIN_ACC*dt;
+          if(Math.abs(uW)<=maxDW)cue.w=targetW;
+          else cue.w=(cue.w||0)+(uW>0?maxDW:-maxDW);
+        }
       }
       if(nspd<0.04&&!(b===cue&&cue.pk)){b.vx=0;b.vy=0;if(b===cue)cue.w=0;}
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
     }
     if(b===cue&&Math.abs(cue.spx||0)>0.01){
-      var sideDecay=spd>0.04?0.95:0.9;
-      cue.spx*=Math.pow(sideDecay,dt);
-      if(Math.abs(cue.spx)<0.01)cue.spx=0;
-      else any=true;
+      var keepForCurve = !firstHit && (cue.elev||0)>=10 && spd>0.08;
+      if(!keepForCurve){
+        var sideDecay=spd>0.04?0.98:0.92;
+        cue.spx*=Math.pow(sideDecay,dt);
+        if(Math.abs(cue.spx)<0.01)cue.spx=0;
+        else any=true;
+      }
     }
   });
   balls.forEach(function(b){
@@ -1388,8 +1525,10 @@ function step(dtScale){
       resolve();
     }else if(turn===myRole){
       resolve();
+      fbLastMoveSeq = (fbLastMoveSeq || 0) + 1;
       sendNet({
         type:'endState',
+        moveSeq:fbLastMoveSeq,
         balls:serializeBalls(),
         groups:groups.slice(),
         turn:turn,
@@ -1476,7 +1615,18 @@ function rotLocal(M,kx,ky,kz,t){
   for(var i=0;i<3;i++)for(var j=0;j<3;j++)O.push(M[i*3]*Q[j]+M[i*3+1]*Q[3+j]+M[i*3+2]*Q[6+j]);
   return O;
 }
-function newM(){return rot([1,0,0,0,1,0,0,0,1],0,0,1,Math.random()*6.28);}
+function newM(){
+  // (Diperbaiki) Dulu cuma diputar pada sumbu Z saja, jadi "kutub" penanda arah bola (tempat titik
+  // merah bola putih dilukis) SELALU persis tepat di sumbu Z dunia saat bola baru dibuat/di-rak.
+  // Begitu efek kanan/kiri diputar pada sumbu Z dunia juga (perbaikan sebelumnya), titik yang
+  // posisinya pas di sumbu itu jadi tidak bergerak sama sekali (seperti puncak gasing yang diam
+  // walau gasingnya berputar kencang) -> kelihatan "tidak berputar" waktu baru dikasih efek.
+  // Sekarang sumbu rotasi awal dibikin acak penuh (bukan cuma sumbu Z), jadi titik penandanya
+  // hampir tidak pernah persis di sumbu manapun.
+  var kx=Math.random()*2-1,ky=Math.random()*2-1,kz=Math.random()*2-1;
+  var kl=Math.hypot(kx,ky,kz)||1;
+  return rot([1,0,0,0,1,0,0,0,1],kx/kl,ky/kl,kz/kl,Math.random()*6.28);
+}
 var SS=56;
 // Cache nilai pencahayaan per-piksel yang TIDAK bergantung arah putaran bola (M),
 // supaya tidak dihitung ulang (sqrt/pow) untuk tiap bola di tiap frame saat menggelinding.
@@ -1516,9 +1666,17 @@ function ball(b){
       if(band&&Math.abs(qy)<0.5)c=band;
       if(!isC&&Math.abs(qz)>0.86)c=[246,243,238];
       if(isC){
-        // Satu titik merah khas bola putih agar putaran spin mudah terbaca tanpa terlihat seperti 3 titik
-        var markerDot=qx*0.86+qz*0.51;
-        if(markerDot>0.945)c=[226,64,48];
+        // Dua titik merah di kutub berlawanan (sumbu z lokal) dengan anti-aliasing halus
+        var az=Math.abs(qz);
+        var edge=0.938,aa=0.014;
+        if(az>edge-aa){
+          var tDot=Math.max(0,Math.min(1,(az-(edge-aa))/(2*aa)));
+          c=[
+            base[0]+(226-base[0])*tDot,
+            base[1]+(64-base[1])*tDot,
+            base[2]+(48-base[2])*tDot
+          ];
+        }
       }
       var lt=sh.LT[o2],sp=sh.SP[o2];
       d[o]=Math.min(255,c[0]*lt+sp);d[o+1]=Math.min(255,c[1]*lt+sp);d[o+2]=Math.min(255,c[2]*lt+sp);
@@ -1534,10 +1692,18 @@ function ball(b){
   }else{
     ctx.drawImage(b.sc,x-BR_VIS,y-BR_VIS,BR_VIS*2,BR_VIS*2);
   }
-  if(!isC)[1,-1].forEach(function(sg){
-    var vz=M[8]*sg;
-    if(vz>0.4){ctx.fillStyle='#111';ctx.font='bold '+(BR_VIS*0.64*vz)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,x+M[2]*sg*BR_VIS*0.85,y+M[5]*sg*BR_VIS*0.85+0.5);}
-  });
+  if(!isC){
+    var vz=M[8];
+    var avz=Math.abs(vz);
+    if(avz>0.35){
+      var sgn=vz>=0?1:-1;
+      ctx.fillStyle='#111';
+      ctx.font='bold '+(BR_VIS*0.64*avz)+'px sans-serif';
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      ctx.fillText(n,x+sgn*M[2]*BR_VIS*0.85,y+sgn*M[5]*BR_VIS*0.85+0.5);
+    }
+  }
 }
 
 function isValidFirstHit(b){
@@ -1624,8 +1790,8 @@ function aimLine(){
     else t=3000;
   }
   var ex=cue.x+ux*t,ey=cue.y+uy*t,arc=null;
-  if(Math.abs(spin.x*curveK(elev))>1e-6){
-    arc=traceArc(cue.x,cue.y,ang,-spin.x*curveK(elev),jp);
+  if((elev||0)>=10&&Math.abs(swerveRate(spin.x,elev))>1e-6){
+    arc=traceArc(cue.x,cue.y,ang,swerveRate(spin.x,elev),jp);
     hit=arc.hit;hitW=arc.hitW;ex=arc.ex;ey=arc.ey;ux=arc.ux;uy=arc.uy;
   }
   var invalidHit=hit&&!isValidFirstHit(hit);
@@ -1995,7 +2161,7 @@ function draw(){
       cue.dx = Math.cos(anim.ang); cue.dy = Math.sin(anim.ang);
       cue.sp = anim.sp; cue.spx = anim.spx; cue.spy = anim.spy; cue.elev = anim.elev;
       var hSp = launchSpeed(cue.sp, cue.elev, cue.spy);
-      cue.vx = cue.dx * hSp; cue.vy = cue.dy * hSp; cue.pk = null;
+      cue.vx = cue.dx * hSp; cue.vy = cue.dy * hSp; cue.pk = null; cue.swerveDist = 0;
       launchCue(cue.sp, cue.elev, hSp);
       moving = true; inHand = false; firstHit = null; railBeforeEight = false; potted = []; scratch = false; waitingEndState = true; msg('');
       fbRemoteShotAnim = null;
@@ -2022,18 +2188,62 @@ function loop(now){
   if(vis>0){vis=Math.max(0,vis-0.2);knobUp();}
   draw();updateAndDrawRack();drawWheel();requestAnimationFrame(loop);
 }
+document.getElementById('btn-resync').addEventListener('click',function(){
+  if(netMode!=='online'||!fbEnabled()){
+    hud();
+    setNetStatus('HUD disegarkan.');
+    return;
+  }
+  setNetStatus('Menyinkronkan ulang room...');
+  fbReq('GET','').then(function(res){
+    var data=res.data;
+    if(data&&data.initMatch&&data.initMatch.seq&&data.initMatch.seq!==fbLastInitSeq){
+      fbLastInitSeq=data.initMatch.seq;
+      reset(true);
+      if(data.initMatch.balls)applyBallsSnapshot(data.initMatch.balls);
+      if(Array.isArray(data.initMatch.groups))groups=data.initMatch.groups.slice();
+      if(typeof data.initMatch.turn==='number')turn=data.initMatch.turn;
+      if(typeof data.initMatch.inHand==='boolean')inHand=data.initMatch.inHand;
+      done=!!data.initMatch.done;
+    }
+    if(data&&data.lastEnd){
+      var mseq=data.lastEnd.moveSeq||data.lastEnd.seq||0;
+      if(mseq>=fbLastMoveSeq){
+        fbLastMoveSeq=mseq;
+        fbLastEndSeq=data.lastEnd.seq||fbLastEndSeq;
+        fbRemoteShotAnim=null;
+        if(data.lastEnd.balls)applyBallsSnapshot(data.lastEnd.balls);
+        if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
+        if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
+        if(typeof data.lastEnd.inHand==='boolean')inHand=data.lastEnd.inHand;
+        done=!!data.lastEnd.done;
+        moving=false;waitingEndState=false;fbWaitEndSince=0;
+        if(data.lastEnd.msg)msg(data.lastEnd.msg);
+      }
+    }
+    hud();
+    setNetStatus('Sinkron selesai. Giliran: P'+(turn+1)+'.');
+  }).catch(function(){
+    setNetStatus('Gagal sinkron ulang.');
+  });
+});
+
 document.getElementById('reset').onclick=function(){
   if(netMode==='online'){
     if(myRole!==0){msg('Hanya P1 (pembuat room) yang bisa memulai ulang match online.');return;}
+    fbLastMoveSeq=0;fbLastShotSeq=0;fbLastEndSeq=0;fbLastCueSeq=0;fbLastAimSeq=0;
+    fbRemoteShotAnim=null;waitingEndState=false;fbWaitEndSince=0;
     reset(true);
-    sendNet({
-      type:'initMatch',
-      balls:serializeBalls(),
-      turn:turn,
-      groups:groups.slice(),
-      inHand:inHand,
-      done:done,
-      msg:'Match direset oleh P1. Giliran P1 menembak.'
+    clearRoomTransientPaths().then(function(){
+      sendNet({
+        type:'initMatch',
+        balls:serializeBalls(),
+        turn:turn,
+        groups:groups.slice(),
+        inHand:inHand,
+        done:done,
+        msg:'Match direset oleh P1. Giliran P1 menembak.'
+      });
     });
   }else{
     reset(false);
@@ -2056,6 +2266,7 @@ reset();fit();loop();
   var p1Slot=document.getElementById('lobby-p1');
   var p2Slot=document.getElementById('lobby-p2');
   var joinedLobby=false;
+  var lobbyUserOpened=false;
 
   // Tambahkan info room & status Firebase di lobi
   var cardEl=lobbyEl ? lobbyEl.querySelector('.lobby-card') : null;
@@ -2116,12 +2327,14 @@ reset();fit();loop();
       }
       syncLobbyUI();
     }
-    if(data.started && netMode==='online' && lobbyEl && !lobbyEl.classList.contains('hidden')){
+    if(data.started && netMode==='online' && !lobbyUserOpened && lobbyEl && !lobbyEl.classList.contains('hidden')){
       lobbyEl.classList.add('hidden');
       syncHudLabels();
     }
     if(data.initMatch && data.initMatch.from!==fbClientId && data.initMatch.seq && data.initMatch.seq!==fbLastInitSeq){
       fbLastInitSeq=data.initMatch.seq;
+      if(data.initMatch.matchId)fbMatchId=data.initMatch.matchId;
+      fbLastMoveSeq=0;fbLastEndSeq=0;fbLastShotSeq=0;
       fbRemoteShotAnim=null;
       reset(true);
       if(data.initMatch.balls)applyBallsSnapshot(data.initMatch.balls);
@@ -2140,7 +2353,7 @@ reset();fit();loop();
     }
     if(data.aimState && data.aimState.from!==fbClientId && data.aimState.seq && data.aimState.seq!==fbLastAimSeq){
       fbLastAimSeq=data.aimState.seq;
-      if(!moving && !done && !fbRemoteShotAnim){
+      if(!moving && !done && !waitingEndState && !fbRemoteShotAnim && turn!==myRole){
         if(typeof data.aimState.ang==='number')ang=data.aimState.ang;
         if(typeof data.aimState.power==='number'){power=data.aimState.power;vis=power;knobUp();}
         if(data.aimState.spin){spin={x:data.aimState.spin.x||0,y:data.aimState.spin.y||0};drawSpin();}
@@ -2162,17 +2375,31 @@ reset();fit();loop();
       };
       msg('Lawan membidik & menyodok...');
     }
-    if(data.lastEnd && data.lastEnd.from!==fbClientId && data.lastEnd.seq && data.lastEnd.seq!==fbLastEndSeq){
-      fbLastEndSeq=data.lastEnd.seq;
-      fbRemoteShotAnim=null;
-      if(data.lastEnd.balls)applyBallsSnapshot(data.lastEnd.balls);
-      if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
-      if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
-      if(typeof data.lastEnd.inHand==='boolean')inHand=data.lastEnd.inHand;
-      done=!!data.lastEnd.done;
-      moving=false;waitingEndState=false;
-      if(data.lastEnd.msg)msg(data.lastEnd.msg);
-      hud();
+    var endFresh = data.lastEnd && (!data.lastEnd.ts || (Date.now() - data.lastEnd.ts < MATCH_STALE_MS));
+    if(data.lastEnd && endFresh && data.lastEnd.from!==fbClientId && data.lastEnd.seq && data.lastEnd.seq!==fbLastEndSeq){
+      var mseq = data.lastEnd.moveSeq || data.lastEnd.seq || 0;
+      if((!fbMatchId || !data.lastEnd.matchId || data.lastEnd.matchId===fbMatchId) && mseq >= fbLastMoveSeq){
+        fbLastMoveSeq=mseq;
+        fbLastEndSeq=data.lastEnd.seq;
+        fbRemoteShotAnim=null;
+        if(data.lastEnd.balls)applyBallsSnapshot(data.lastEnd.balls);
+        if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
+        if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
+        if(typeof data.lastEnd.inHand==='boolean')inHand=data.lastEnd.inHand;
+        done=!!data.lastEnd.done;
+        moving=false;waitingEndState=false;fbWaitEndSince=0;
+        if(data.lastEnd.msg)msg(data.lastEnd.msg);
+        hud();
+      }
+    }
+    if(waitingEndState && !moving && !fbRemoteShotAnim){
+      if(!fbWaitEndSince)fbWaitEndSince=Date.now();
+      else if(Date.now()-fbWaitEndSince>3500){
+        waitingEndState=false;fbWaitEndSince=0;
+        hud();
+      }
+    }else{
+      fbWaitEndSince=0;
     }
   }
 
@@ -2244,6 +2471,17 @@ reset();fit();loop();
       }
       joinedLobby=true;
       startOnlinePolling();
+      if(myRole===0){
+        fbReq('GET','').then(function(res){
+          var d=res.data;
+          var stale = d && d.lastEnd && (d.lastEnd.done || (d.lastEnd.ts && Date.now()-d.lastEnd.ts > MATCH_STALE_MS));
+          if(stale || (d && d.started && !d.initMatch)){
+            resetRoomForNewMatch('Room dibersihkan otomatis. Giliran P1 menembak.');
+          }else if(d && d.initMatch && d.initMatch.matchId){
+            fbMatchId=d.initMatch.matchId;
+          }
+        }).catch(function(){});
+      }
       syncLobbyUI();
     }).catch(function(){
       statusEl.textContent='Gagal terhubung ke Firebase. Cek URL & aturan Realtime Database.';
@@ -2310,7 +2548,20 @@ reset();fit();loop();
       return;
     }
     initAudio();
-    if(fbEnabled())fbReq('PUT','/started',true).catch(function(){});
+    if(fbEnabled() && myRole===0){
+      resetRoomForNewMatch('Match baru dimulai oleh P1. Giliran P1 menembak.');
+    }else if(fbEnabled()){
+      fbReq('GET','').then(function(res){
+        var d=res.data;
+        if(d && d.initMatch && d.initMatch.matchId)fbMatchId=d.initMatch.matchId;
+        if(d && d.lastEnd && d.lastEnd.done && (!d.lastEnd.ts || Date.now()-d.lastEnd.ts < MATCH_STALE_MS)){
+          // Biarkan P1 yang reset kalau match sebelumnya sudah selesai
+        }else{
+          applyRemotePayload(d);
+        }
+      }).catch(function(){});
+    }
+    lobbyUserOpened=false;
     lobbyEl.classList.add('hidden');
     syncHudLabels();
     hud();
@@ -2318,12 +2569,14 @@ reset();fit();loop();
 
   localBtn.addEventListener('click',function(){
     initAudio();
+    lobbyUserOpened=false;
     document.getElementById('btn-local').click();
     lobbyEl.classList.add('hidden');
   });
 
   practiceBtn.addEventListener('click',function(){
     initAudio();
+    lobbyUserOpened=false;
     document.getElementById('btn-practice').click();
     lobbyEl.classList.add('hidden');
   });
@@ -2338,6 +2591,7 @@ reset();fit();loop();
   }
 
   netOpenBtn.addEventListener('click',function(){
+    lobbyUserOpened=true;
     syncLobbyUI();
     lobbyEl.classList.remove('hidden');
   });
