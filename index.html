@@ -262,25 +262,31 @@ var elevCv=document.getElementById('elev-cv'),ectx=elevCv.getContext('2d'),elevV
 var balls,cue,turn,groups,ang,power,spin,elev,moving,done,inHand,firstHit,railBeforeEight,potted,scratch,dragAim,dragCue,sliding,lastX,lastA,tapX,tapY,moved;
 
 var AC=null;
-function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();}
+function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();ensureClackBuffers();}
 function beep(f,d,v,t){if(!AC)return;var o=AC.createOscillator(),g=AC.createGain();o.type=t||'sine';o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}
-var clackBuf=null,clackLim=null,lastTickT=0;
-function getClackNodes(){
-  if(!clackBuf&&AC){
-    var len=Math.floor(AC.sampleRate*0.0045);
-    clackBuf=AC.createBuffer(1,len,AC.sampleRate);
-    var data=clackBuf.getChannelData(0);
-    for(var i=0;i<len;i++){
-      data[i]=(Math.random()*2-1)*Math.exp(-i/(len*0.14));
-    }
-  }
+var CLACK_B64=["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SwBLAEsATABMAEwATABKAEgARAA+ADcALQAiABUABwD3/+b/1P/D/7H/oP+R/4P/d/9t/2b/Y/9i/2T/av9y/33/i/+a/6v/vv/R/+T/+P8KABwALAA6AEcAUQBYAF0AXwBfAF0AWABSAEkAQAA1ACoAHgASAAcA/P/z/+r/4//d/9n/1v/V/9T/1f/X/9r/3f/g/+P/5//q/+3/7//x//L/8//0//X/9v/3//j/+v/9/wAABAAIAA0AEwAaACEAKQAwADcAPgBFAEsATwBTAFUAVgBVAFIATgBIAEEAOAAuACMAFwAKAP3/8P/k/9j/zP/C/7n/sv+s/6j/pv+m/6j/q/+w/7b/vf/F/87/2P/h/+v/9P/8/wQACwAQABUAGQAbAB0AHgAeAB0AHAAaABgAFgAUABIAEAAOAAwACwAKAAkACAAHAAYABQAEAAMAAQAAAP7//P/5//f/9P/x/+7/6//o/+X/4//h/+D/4P/g/+H/4//m/+n/7v/z//n///8GAA0AFAAbACIAKQAuADMANwA6ADsAPAA7ADoANwAzAC4AKAAiABsAFAANAAYA///4//L/7P/o/+P/4P/e/9z/2//b/9v/3P/e/+D/4v/l/+f/6v/s/+7/8f/z//X/9//4//r/+//8//3//v///wEAAgADAAQABQAHAAgACgALAAwADQAOAA8ADwAPAA8ADwAOAAwACwAIAAYABAABAP7/+//4//X/8//w/+7/7f/s/+v/6//s/+z/7v/w//L/9P/3//r//f8AAAMABgAJAAsADgAPABEAEgATABQAFAATABMAEgARABAADgAMAAsACQAHAAYABAADAAEAAAD///7//f/8//z/+//7//v/+v/6//r/+f/5//n/+f/4//j/+P/4//j/+P/4//n/+f/5//r/+//8//z//f/+////AQACAAMABAAEAAUABgAGAAcABwAHAAcABgAGAAUABAAEAAMAAgABAAAA///+//3//P/8//v/+//6//r/+v/6//v/+//7//z//f/9//7//v///wAAAAABAAEAAgACAAIAAwADAAMAAwADAAMAAwADAAMAAwADAAMAAwACAAIAAgACAAIAAgACAAEAAQABAAEAAQAAAAAAAAAAAP///////////v/+//7//v/+//7//v/+//7//v/+//7//v///////////wAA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SgBaAGYAbwB0AHYAdQBwAGkAYABUAEcAOQArAB0ADwACAPb/7P/k/97/2f/X/9b/1v/Y/9r/3f/h/+T/5//p/+v/7P/t/+3/7P/s/+v/6//r/+z/7v/x//b//P8EAAwAFgAhACwAOABDAE4AWQBiAGkAbwByAHMAcgBuAGcAXgBTAEYANwAnABYABADy/+D/z/+//7H/pf+a/5P/jf+L/4v/jv+T/5r/o/+t/7j/xf/R/93/6f/1////CAAPABYAGgAeACAAIQAhACAAHwAdABsAGQAXABYAFAATABMAEgASABIAEQARABAADwANAAsACAAEAAEA/P/3//L/7f/o/+L/3v/Z/9b/1P/S/9L/0//V/9n/3v/l/+3/9f///wkAEwAdACcAMQA5AEEARwBLAE4ATwBPAEwASABDADwANAArACIAGAAOAAQA+//y/+v/5P/e/9n/1f/T/9H/0f/R/9L/1P/W/9j/2//e/+H/4//m/+n/6//t/+//8f/z//X/9v/4//r//P///wEABAAHAAoADQAQABMAFgAYABsAHAAdAB0AHQAcABoAFwATAA8ACgAEAP//+f/z/+3/6P/k/+D/3f/b/9r/2v/b/97/4f/l/+n/7v/0//r/AAAFAAsAEAAVABkAHQAgACIAIwAjACMAIwAhAB8AHQAaABcAFAARAA4ACwAIAAUAAwABAP///f/8//r/+f/4//f/9v/2//X/9P/z//L/8f/w//D/7//u/+7/7v/u/+//8P/x//L/9P/2//j/+//9/wAAAgAFAAcACQALAA0ADgAPAA8ADwAPAA4ADQALAAkABwAFAAMAAQD+//z/+v/4//f/9v/1//T/9P/0//T/9f/1//f/+P/5//v//P/+////AAACAAMABAAFAAUABgAGAAcABwAHAAcABwAHAAcABwAHAAcABgAGAAYABgAGAAUABQAFAAQABAADAAIAAgABAAAA///+//3//f/8//v/+v/6//n/+f/5//n/+f/5//r/+v/7//z//P/9//7///8AAAEAAgACAAMAAwAEAAQABAAEAAQABAADAAMAAgACAAIAAQABAAAAAAD////////+//7//v/+//7//v/+//7//v/+//7///////////////////8AAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQACAAIAAgACAAIAAgACAAIAAgABAAEAAQABAAEAAAAAAAAAAAAAAP///////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="];
+var clackBuffers=[],clackLoading=false,clackLim=null,lastTickT=0;
+function ensureClackBuffers(){
+  if(!AC||clackBuffers.length>0||clackLoading)return;
+  clackLoading=true;
+  CLACK_B64.forEach(function(b64){
+    try{
+      var bin=atob(b64),len=bin.length,u8=new Uint8Array(len);
+      for(var i=0;i<len;i++)u8[i]=bin.charCodeAt(i);
+      AC.decodeAudioData(u8.buffer,function(decoded){
+        clackBuffers.push(decoded);
+      },function(){});
+    }catch(e){}
+  });
+}
+function getClackOut(){
   if(!clackLim&&AC){
     clackLim=AC.createDynamicsCompressor();
-    clackLim.threshold.value=-10;
-    clackLim.knee.value=6;
-    clackLim.ratio.value=10;
-    clackLim.attack.value=0.0005;
-    clackLim.release.value=0.04;
+    clackLim.threshold.value=-16;
+    clackLim.knee.value=10;
+    clackLim.ratio.value=8;
+    clackLim.attack.value=0.002;
+    clackLim.release.value=0.06;
     clackLim.connect(AC.destination);
   }
   return clackLim||AC.destination;
@@ -288,48 +294,23 @@ function getClackNodes(){
 function tick(v){
   if(!AC)return;
   var spd=Math.abs(v);
-  if(spd<0.15)return;
+  if(spd<0.2)return;
   var now=AC.currentTime;
-  // Sedikit pembatas agar tabrakan beruntun saat break tetap rapi tanpa pecah
-  if(now-lastTickT<0.003)return;
+  // Cegah suara numpuk/pecah saat break
+  if(now-lastTickT<0.018)return;
   lastTickT=now;
-  var out=getClackNodes();
-  var intensity=Math.max(0,Math.min(1,spd/28));
-  var vol=Math.min(0.88,Math.pow(intensity,0.72)*0.82+0.05);
-  var jit=0.95+Math.random()*0.10;
-
-  // Mode resonansi khas bola resin fenolik biliar asli (clack tajam & singkat)
-  var modes=[
-    {f:2150*jit,a:0.30,d:0.014},
-    {f:3380*jit*(0.98+Math.random()*0.04),a:0.42*(0.65+0.5*intensity),d:0.009},
-    {f:4820*jit*(0.97+Math.random()*0.06),a:0.32*(0.35+0.8*intensity),d:0.0055},
-    {f:6650*jit,a:0.18*(0.2+0.9*intensity),d:0.0035}
-  ];
-  for(var i=0;i<modes.length;i++){
-    var m=modes[i];
-    var osc=AC.createOscillator(),gn=AC.createGain();
-    osc.type='sine';
-    osc.frequency.setValueAtTime(m.f,now);
-    gn.gain.setValueAtTime(0.0001,now);
-    gn.gain.linearRampToValueAtTime(vol*m.a,now+0.00035);
-    gn.gain.exponentialRampToValueAtTime(0.0001,now+m.d);
-    osc.connect(gn);gn.connect(out);
-    osc.start(now);osc.stop(now+m.d+0.002);
-  }
-
-  // Transien klik permukaan bola yang sangat tajam (1.5-4 ms)
-  if(clackBuf){
-    var src=AC.createBufferSource();src.buffer=clackBuf;
-    var bp=AC.createBiquadFilter();bp.type='bandpass';
-    bp.frequency.value=(2800+intensity*1600)*jit;
-    bp.Q.value=1.8;
-    var ng=AC.createGain();
-    ng.gain.setValueAtTime(0.0001,now);
-    ng.gain.linearRampToValueAtTime(vol*(0.55+0.55*intensity),now+0.0002);
-    ng.gain.exponentialRampToValueAtTime(0.0001,now+0.0038);
-    src.connect(bp);bp.connect(ng);ng.connect(out);
-    src.start(now);
-  }
+  ensureClackBuffers();
+  if(!clackBuffers.length)return;
+  var src=AC.createBufferSource();
+  src.buffer=clackBuffers[Math.floor(Math.random()*clackBuffers.length)];
+  var intensity=Math.max(0,Math.min(1,spd/30));
+  src.playbackRate.value=(0.95+intensity*0.09)*(0.98+Math.random()*0.04);
+  var gn=AC.createGain();
+  // Level volume seimbang dengan efek suara lain (tidak meledak saat break)
+  gn.gain.value=0.054+Math.pow(intensity,0.80)*0.214;
+  src.connect(gn);
+  gn.connect(getClackOut());
+  src.start(now);
 }
 function thud(v){if(Math.abs(v)>0.8)beep(135,0.08,Math.min(0.25,Math.abs(v)*0.03));}
 function plop(){beep(200,0.2,0.28);}
@@ -980,8 +961,8 @@ pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=34;
-function powerToSpeed(p){var c=Math.max(0,Math.min(1,p));return MAX_SPEED*(0.22*c+0.78*Math.pow(c,0.72));}
+var MAX_SPEED=50;
+function powerToSpeed(p){var c=Math.max(0,Math.min(1,p));return MAX_SPEED*c;}
 function shoot(p){
   var v=powerToSpeed(p);
   var shotElev=elev||0;
@@ -1124,9 +1105,17 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
   var vn=b.vx*nx+b.vy*ny;
   if(vn<0){
     var inVx=b.vx,inVy=b.vy;
-    var rest=isJaw?0.80:0.90;
-    b.vx-=(1+rest)*vn*nx;
-    b.vy-=(1+rest)*vn*ny;
+    var rest=isJaw?0.68:0.78;
+    // Redam kecepatan normal dan tangensial sebanding agar sudut pantul tetap mengikuti
+    // pantulan cermin (tidak melebar drastis saat karet lebih redam).
+    // Pada tembakan pelan, komponen tangensial sedikit lebih utuh agar melebar halus.
+    var spdIn=Math.hypot(b.vx,b.vy);
+    var slowT=1-Math.min(1,spdIn/16);
+    var vtDamp=Math.min(0.95,rest*(1+0.08*slowT));
+    var txW=-ny,tyW=nx;
+    var vt=b.vx*txW+b.vy*tyW;
+    b.vx=vt*vtDamp*txW-vn*rest*nx;
+    b.vy=vt*vtDamp*tyW-vn*rest*ny;
     if(b===cue){
       if(!firstHit)railBeforeEight=true;
       var spx=cue.spx||0;
@@ -1395,10 +1384,10 @@ function step(dtScale){
       var np=nearestPocket(b);
       var inSideMouth=Math.abs(b.y-my)<SM+4&&(b.x<CD+BR||b.x>W-CD-BR);
       if(np.d>56&&!inSideMouth){
-        if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*0.80;}
-        if(b.x>W-BR){b.x=W-BR;b.vx=-Math.abs(b.vx)*0.80;}
-        if(b.y<BR){b.y=BR;b.vy=Math.abs(b.vy)*0.80;}
-        if(b.y>H-BR){b.y=H-BR;b.vy=-Math.abs(b.vy)*0.80;}
+        if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*0.70;}
+        if(b.x>W-BR){b.x=W-BR;b.vx=-Math.abs(b.vx)*0.70;}
+        if(b.y<BR){b.y=BR;b.vy=Math.abs(b.vy)*0.70;}
+        if(b.y>H-BR){b.y=H-BR;b.vy=-Math.abs(b.vy)*0.70;}
       }else if(b.x<-4||b.x>W+4||b.y<-4||b.y>H+4){
         sink(b,np.i);continue;
       }
@@ -1417,8 +1406,8 @@ function step(dtScale){
           if(rel>0){
             var firstCueHit=!firstHit&&(a===cue||c===cue);
             var pvx=cue.vx,pvy=cue.vy;
-            var impA=(a===cue)?rel*0.85:rel*0.85;
-            var impC=(c!==cue)?rel*0.85:rel*0.85;
+            var impA=(a===cue)?rel*0.80:rel*0.80;
+            var impC=(c!==cue)?rel*0.80:rel*0.80;
             impulses.push({
               a:a,c:c,nx:nx,ny:ny,rel:rel,impA:impA,impC:impC,
               firstCueHit:firstCueHit,pvx:pvx,pvy:pvy
@@ -2267,6 +2256,7 @@ reset();fit();loop();
   var p2Slot=document.getElementById('lobby-p2');
   var joinedLobby=false;
   var lobbyUserOpened=false;
+  var fbJoinBaselineInitSeq=null;
 
   // Tambahkan info room & status Firebase di lobi
   var cardEl=lobbyEl ? lobbyEl.querySelector('.lobby-card') : null;
@@ -2327,12 +2317,13 @@ reset();fit();loop();
       }
       syncLobbyUI();
     }
-    if(data.started && netMode==='online' && !lobbyUserOpened && lobbyEl && !lobbyEl.classList.contains('hidden')){
-      lobbyEl.classList.add('hidden');
-      syncHudLabels();
-    }
     if(data.initMatch && data.initMatch.from!==fbClientId && data.initMatch.seq && data.initMatch.seq!==fbLastInitSeq){
+      var isFreshMatchStart = (fbJoinBaselineInitSeq !== null && data.initMatch.seq !== fbJoinBaselineInitSeq);
       fbLastInitSeq=data.initMatch.seq;
+      if(isFreshMatchStart && myRole===1 && isP2Joined() && netMode==='online' && !lobbyUserOpened && lobbyEl && !lobbyEl.classList.contains('hidden')){
+        lobbyEl.classList.add('hidden');
+        syncHudLabels();
+      }
       if(data.initMatch.matchId)fbMatchId=data.initMatch.matchId;
       fbLastMoveSeq=0;fbLastEndSeq=0;fbLastShotSeq=0;
       fbRemoteShotAnim=null;
@@ -2471,17 +2462,23 @@ reset();fit();loop();
       }
       joinedLobby=true;
       startOnlinePolling();
-      if(myRole===0){
-        fbReq('GET','').then(function(res){
-          var d=res.data;
+      fbJoinBaselineInitSeq=null;
+      fbReq('GET','').then(function(res){
+        var d=res.data;
+        fbJoinBaselineInitSeq = (d && d.initMatch && d.initMatch.seq) ? d.initMatch.seq : 0;
+        if(myRole===0){
           var stale = d && d.lastEnd && (d.lastEnd.done || (d.lastEnd.ts && Date.now()-d.lastEnd.ts > MATCH_STALE_MS));
           if(stale || (d && d.started && !d.initMatch)){
-            resetRoomForNewMatch('Room dibersihkan otomatis. Giliran P1 menembak.');
+            clearRoomTransientPaths().then(function(){
+              fbReq('PUT','/started',false).catch(function(){});
+            });
           }else if(d && d.initMatch && d.initMatch.matchId){
             fbMatchId=d.initMatch.matchId;
           }
-        }).catch(function(){});
-      }
+        }
+      }).catch(function(){
+        fbJoinBaselineInitSeq=0;
+      });
       syncLobbyUI();
     }).catch(function(){
       statusEl.textContent='Gagal terhubung ke Firebase. Cek URL & aturan Realtime Database.';
@@ -2532,7 +2529,9 @@ reset();fit();loop();
     var slot = myRole===0 ? 'p1' : 'p2';
     if(fbEnabled() && netMode==='online'){
       fbReq('DELETE','/slots/'+slot).catch(function(){});
+      if(myRole===0)fbReq('PUT','/started',false).catch(function(){});
     }
+    fbJoinBaselineInitSeq=null;
     joinedLobby=false;
     cleanupNet();
     netMode='local';
