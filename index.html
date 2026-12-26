@@ -36,6 +36,11 @@ canvas{display:block;touch-action:none}
 #net-bar{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
 .pill-btn{font:inherit;font-size:12px;padding:5px 11px;border-radius:999px;background:rgba(120,105,88,.18);color:var(--ink);border:1px solid rgba(120,105,88,.35);cursor:pointer}
 .pill-btn.active{background:var(--btn);color:var(--btn-ink);border-color:transparent}
+.pill-btn.voice-live{background:#1e8e3e;color:#fff;border-color:transparent}
+.pill-btn.voice-muted{background:#a5281c;color:#fff;border-color:transparent}
+.pill-btn.voice-ring{background:#d9a441;color:#17110c;border-color:transparent}
+#voice-btn,#voice-off-btn{display:none}
+#voice-off-btn{padding:5px 8px}
 #net-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:20;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
 #net-modal.on{display:flex}
 .net-card{background:var(--bg);color:var(--ink);border:1px solid rgba(130,112,90,.4);border-radius:16px;padding:16px;width:min(92vw,340px);display:flex;flex-direction:column;gap:10px;box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:13px}
@@ -118,7 +123,7 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
   </div>
 </div>
 
-<div id="top-bar"><button id="net-open" class="pill-btn">Online</button><button id="reset">Main lagi</button></div>
+<div id="top-bar"><button id="voice-btn" class="pill-btn">Suara</button><button id="voice-off-btn" class="pill-btn" title="Tutup suara">✕</button><button id="net-open" class="pill-btn">Online</button><button id="reset">Main lagi</button></div><audio id="voice-audio" autoplay playsinline></audio>
 <div id="stage">
   <div class="left-col">
     <div class="player-head">
@@ -732,10 +737,12 @@ function syncHudLabels(){
     netOpenBtn.textContent='Lobi';
     netOpenBtn.classList.remove('active');
   }
+  if(typeof syncVoiceUI==='function')syncVoiceUI();
 }
 function cleanupNet(){
   netReady=false;waitingEndState=false;
   if(fbPollTimer){clearInterval(fbPollTimer);fbPollTimer=null;}
+  if(typeof stopVoice==='function')stopVoice(false);
 }
 netOpenBtn.addEventListener('click',function(){
   var lobbyEl=document.getElementById('lobby-screen');
@@ -898,7 +905,7 @@ function updateAndDrawRack(){
 function reset(fromHostSync){
   balls=[];falls=[];rackBalls=[];groups=[null,null];turn=0;ang=-Math.PI/2;power=0;spin={x:0,y:0};elev=0;
   moving=false;done=false;inHand=true;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
-  var d=BR*2+0.8,k=0,rackApexY=114+4*d*0.866;
+  var d=BR*2+0.01,k=0,rackApexY=109+4*d*0.8660254;
   cue={x:W/2,y:630+BR,vx:0,vy:0,z:0,vz:0,elev:0,n:0,on:true,dx:0,dy:-1,sp:0,M:newM()};balls.push(cue);
   if(netMode==='practice'){
     balls.push({x:W/2,y:rackApexY-2*d*0.866,vx:0,vy:0,n:8,on:true,M:newM()});
@@ -909,7 +916,7 @@ function reset(fromHostSync){
   var nums=[1,2,3,4,5,6,7,9,10,11,12,13,14,15].sort(function(){return Math.random()-0.5});
   nums.splice(4,0,8);
   for(var r=0;r<5;r++)for(var i=0;i<=r;i++)
-    balls.push({x:W/2+(i-r/2)*d,y:rackApexY-r*d*0.866,vx:0,vy:0,n:nums[k++],on:true,M:newM()});
+    balls.push({x:W/2+(i-r/2)*d+(Math.random()-0.5)*0.08,y:rackApexY-r*d*0.8660254+(Math.random()-0.5)*0.08,vx:0,vy:0,n:nums[k++],on:true,M:newM()});
   hud();drawSpin();drawElev();knobUp();
   msg('Bidik & tarik stik kiri. Jangan sentuh bola lawan; saat giliran bola 8, wajib di-ban lewat karet.');
 }
@@ -961,7 +968,7 @@ pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=50;
+var MAX_SPEED=42;
 function powerToSpeed(p){var c=Math.max(0,Math.min(1,p));return MAX_SPEED*c;}
 function shoot(p){
   var v=powerToSpeed(p);
@@ -1105,13 +1112,14 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
   var vn=b.vx*nx+b.vy*ny;
   if(vn<0){
     var inVx=b.vx,inVy=b.vy;
-    var rest=isJaw?0.68:0.78;
+    var rest=isJaw?0.76:0.85;
     // Redam kecepatan normal dan tangensial sebanding agar sudut pantul tetap mengikuti
     // pantulan cermin (tidak melebar drastis saat karet lebih redam).
     // Pada tembakan pelan, komponen tangensial sedikit lebih utuh agar melebar halus.
     var spdIn=Math.hypot(b.vx,b.vy);
-    var slowT=1-Math.min(1,spdIn/16);
-    var vtDamp=Math.min(0.95,rest*(1+0.08*slowT));
+    var slowT=1-Math.min(1,spdIn/20);
+    slowT=slowT*slowT*(3-2*slowT);
+    var vtDamp=Math.min(0.98,rest*(0.88+0.42*slowT));
     var txW=-ny,tyW=nx;
     var vt=b.vx*txW+b.vy*tyW;
     b.vx=vt*vtDamp*txW-vn*rest*nx;
@@ -1141,11 +1149,11 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
         var effSpin=spx*wallSign*relSign;
 
         // Diselaraskan agar efek kanan/kiri memantul ke arah yang sesuai
-        var spreadKick=effSpin*normalImpulse*0.36;
+        var spreadKick=effSpin*normalImpulse*0.081;
         // Gesekan tangensial rail diselaraskan dengan arah efek
         var vTang=b.vx*tx+b.vy*ty;
         var slip=vTang+(effSpin*SIDE_SPIN_RATE)*BR;
-        var railMu=0.22;
+        var railMu=0;
         var jt=clamp(slip/6.5,-railMu*normalImpulse,railMu*normalImpulse);
         b.vx-=jt*tx;
         b.vy-=jt*ty;
@@ -1273,7 +1281,7 @@ var SIDE_SPIN_RATE=0.72;
 function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function sideThrow(spx,vP,rel){
   var omega=-spx*SIDE_SPIN_RATE;
-  var normalImpulse=Math.max(0,rel)*0.80;
+  var normalImpulse=Math.max(0,rel)*0.90;
   var slip=-omega*BR;
   return clamp(slip/4.5,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
 }
@@ -1282,7 +1290,7 @@ function applySideSpin(a,c,nx,ny,rel,pvx,pvy,isFirstHit){
   var spx=cue.spx||0;
   if(Math.abs(spx)<0.001)return;
   var tx=ny,ty=-nx;
-  var normalImpulse=Math.max(0,rel)*0.80;
+  var normalImpulse=Math.max(0,rel)*0.90;
   var omega=-spx*SIDE_SPIN_RATE;
   var relativeT=(a.vx-c.vx)*tx+(a.vy-c.vy)*ty-omega*BR;
   var jt=clamp(relativeT/2.2,-BALL_MU*1.35*normalImpulse,BALL_MU*1.35*normalImpulse);
@@ -1330,7 +1338,8 @@ function applyCueSpin(pvx,pvy){
 
 function step(dtScale){
   var dt=Math.max(0.25,Math.min(1.35,dtScale||1));
-  var N=8;balls.forEach(function(b){b.px=b.x;b.py=b.y;});
+  var maxSpd=0;balls.forEach(function(b){b.px=b.x;b.py=b.y;if(b.on){var sp=Math.hypot(b.vx,b.vy);if(sp>maxSpd)maxSpd=sp;}});
+  var N=Math.max(8,Math.min(24,Math.ceil(maxSpd*dt/1.5)));
   if(cue&&cue.pk&&cue.on){
     var stepsLeft=Math.max(1,cue.pk.t);
     var fr=Math.min(1,dt/stepsLeft);
@@ -1384,48 +1393,55 @@ function step(dtScale){
       var np=nearestPocket(b);
       var inSideMouth=Math.abs(b.y-my)<SM+4&&(b.x<CD+BR||b.x>W-CD-BR);
       if(np.d>56&&!inSideMouth){
-        if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*0.70;}
-        if(b.x>W-BR){b.x=W-BR;b.vx=-Math.abs(b.vx)*0.70;}
-        if(b.y<BR){b.y=BR;b.vy=Math.abs(b.vy)*0.70;}
-        if(b.y>H-BR){b.y=H-BR;b.vy=-Math.abs(b.vy)*0.70;}
+        if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*0.85;}
+        if(b.x>W-BR){b.x=W-BR;b.vx=-Math.abs(b.vx)*0.85;}
+        if(b.y<BR){b.y=BR;b.vy=Math.abs(b.vy)*0.85;}
+        if(b.y>H-BR){b.y=H-BR;b.vy=-Math.abs(b.vy)*0.85;}
       }else if(b.x<-4||b.x>W+4||b.y<-4||b.y>H+4){
         sink(b,np.i);continue;
       }
     }
-    var impulses=[];
-    for(var i=0;i<balls.length;i++){
-      var a=balls[i];if(!a.on)continue;
-      for(var j=i+1;j<balls.length;j++){
-        var c=balls[j];if(!c.on)continue;
-        if((a===cue&&(a.z||0)>=BR*2)||(c===cue&&(c.z||0)>=BR*2))continue;
+    for(var colIt=0;colIt<4;colIt++){
+      var colPairs=[];
+      for(var i=0;i<balls.length;i++){
+        var a0=balls[i];if(!a0.on)continue;
+        for(var j=i+1;j<balls.length;j++){
+          var c0=balls[j];if(!c0.on)continue;
+          if((a0===cue&&(a0.z||0)>=BR*2)||(c0===cue&&(c0.z||0)>=BR*2))continue;
+          var dx0=c0.x-a0.x,dy0=c0.y-a0.y;
+          if(dx0*dx0+dy0*dy0<BR*BR*4)colPairs.push([a0,c0]);
+        }
+      }
+      if(!colPairs.length)break;
+      for(var si=colPairs.length-1;si>0;si--){
+        var sj=Math.floor(Math.random()*(si+1));
+        var tmpP=colPairs[si];colPairs[si]=colPairs[sj];colPairs[sj]=tmpP;
+      }
+      var hadCol=false;
+      for(var pi=0;pi<colPairs.length;pi++){
+        var a=colPairs[pi][0],c=colPairs[pi][1];
         var dx=c.x-a.x,dy=c.y-a.y,dd=Math.hypot(dx,dy);
         if(dd<BR*2&&dd>0){
           var nx=dx/dd,ny=dy/dd,ov=BR*2-dd;
-          a.x-=nx*ov/2;a.y-=ny*ov/2;c.x+=nx*ov/2;c.y+=ny*ov/2;
+          a.x-=nx*ov*0.5;a.y-=ny*ov*0.5;c.x+=nx*ov*0.5;c.y+=ny*ov*0.5;
           var rel=(a.vx-c.vx)*nx+(a.vy-c.vy)*ny;
           if(rel>0){
             var firstCueHit=!firstHit&&(a===cue||c===cue);
             var pvx=cue.vx,pvy=cue.vy;
-            var impA=(a===cue)?rel*0.80:rel*0.80;
-            var impC=(c!==cue)?rel*0.80:rel*0.80;
-            impulses.push({
-              a:a,c:c,nx:nx,ny:ny,rel:rel,impA:impA,impC:impC,
-              firstCueHit:firstCueHit,pvx:pvx,pvy:pvy
-            });
+            var imp=rel*0.90;
+            a.vx-=imp*nx;a.vy-=imp*ny;
+            c.vx+=imp*nx;c.vy+=imp*ny;
+            if(colIt===0)tick(rel);
+            if(firstCueHit){
+              firstHit=a===cue?c:a;
+              if(Math.abs(cue.spy||0)>0.05)applyCueSpin(pvx,pvy);
+            }
+            applySideSpin(a,c,nx,ny,rel,pvx,pvy,firstCueHit);
+            hadCol=true;
           }
         }
       }
-    }
-    for(var k=0;k<impulses.length;k++){
-      var item=impulses[k];
-      item.a.vx-=item.impA*item.nx;item.a.vy-=item.impA*item.ny;
-      item.c.vx+=item.impC*item.nx;item.c.vy+=item.impC*item.ny;
-      tick(item.rel);
-      if(item.firstCueHit){
-        firstHit=item.a===cue?item.c:item.a;
-        if(Math.abs(cue.spy||0)>0.05)applyCueSpin(item.pvx,item.pvy);
-      }
-      applySideSpin(item.a,item.c,item.nx,item.ny,item.rel,item.pvx,item.pvy,item.firstCueHit);
+      if(!hadCol)break;
     }
   }
   var any=false;
@@ -1532,6 +1548,25 @@ function step(dtScale){
 }
 function sink(b,p){b.on=false;b.vx=b.vy=0;plop();falls.push({b:b,t:0,x0:b.x,y0:b.y,hx:pockets[p].x,hy:pockets[p].y});if(b===cue){scratch=true;cue.pk=null;cue.z=0;cue.vz=0;}else{potted.push(b);addBallToRack(b.n);}}
 
+function autoAimToNearestTarget(){
+  if(done||!cue||!cue.on)return;
+  var g=(netMode==='practice')?null:groups[turn];
+  var need=(netMode==='practice')?'any':(g?(remaining(g)>0?g:'eight'):'open');
+  var best=null,bestD=1e9;
+  balls.forEach(function(b){
+    if(!b.on||b===cue)return;
+    var ok=false;
+    if(need==='any')ok=true;
+    else if(need==='eight')ok=(b.n===8);
+    else if(need==='open')ok=(b.n!==8);
+    else ok=(grp(b.n)===need);
+    if(!ok)return;
+    var d=Math.hypot(b.x-cue.x,b.y-cue.y);
+    if(d<bestD){bestD=d;best=b;}
+  });
+  if(best){ang=Math.atan2(best.y-cue.y,best.x-cue.x);}
+}
+
 function resolve(){
   if(netMode==='practice'){
     var b8=balls.find(function(b){return b.n===8;});
@@ -1541,7 +1576,7 @@ function resolve(){
       resp.push('bola putih');
     }
     if(b8&&!b8.on){
-      var d=BR*2+0.8,rackApexY=114+4*d*0.866;
+      var d=BR*2+0.01,rackApexY=109+4*d*0.8660254;
       b8.on=true;b8.x=W/2;b8.y=rackApexY-2*d*0.866;b8.vx=b8.vy=0;
       rackBalls=rackBalls.filter(function(rb){return rb.n!==8;});
       resp.push('bola 8');
@@ -1550,6 +1585,7 @@ function resolve(){
       cue.y=Math.min(H-CD-BR,b8.y+BR*3);
     }
     inHand=true;turn=0;
+    autoAimToNearestTarget();
     msg(resp.length?'Mode Latihan: '+resp.join(' & ')+' dikembalikan ke meja.':'Mode Latihan: bebas geser bola putih, uji efek & pantulan!');
     hud();return;
   }
@@ -1589,6 +1625,7 @@ function resolve(){
   if(foul){turn=opp;inHand=true;msg('Foul: '+why+'. Pemain '+(opp+1)+' boleh geser bola putih, lalu bidik.');}
   else if(mine)msg(nm+' masuk! Tembak lagi.');
   else{turn=opp;msg('Giliran Pemain '+(turn+1)+'.');}
+  autoAimToNearestTarget();
   hud();
 }
 
@@ -1655,11 +1692,10 @@ function ball(b){
       if(band&&Math.abs(qy)<0.5)c=band;
       if(!isC&&Math.abs(qz)>0.86)c=[246,243,238];
       if(isC){
-        // Dua titik merah di kutub berlawanan (sumbu z lokal) dengan anti-aliasing halus
-        var az=Math.abs(qz);
-        var edge=0.938,aa=0.014;
-        if(az>edge-aa){
-          var tDot=Math.max(0,Math.min(1,(az-(edge-aa))/(2*aa)));
+        // Satu titik merah kecil (sumbu +z lokal) dengan anti-aliasing halus
+        var edge=0.976,aa=0.009;
+        if(qz>edge-aa){
+          var tDot=Math.max(0,Math.min(1,(qz-(edge-aa))/(2*aa)));
           c=[
             base[0]+(226-base[0])*tDot,
             base[1]+(64-base[1])*tDot,
@@ -1753,7 +1789,7 @@ function aimLine(){
       if(tt>0&&tt<t){
         var hx=cue.x+ux*tt-nx*BR,hy=cue.y+uy*tt-ny*BR;
         var proj=((hx-w.x1)*dx+(hy-w.y1)*dy)/(len*len);
-        if(proj>=0&&proj<=1){t=tt;hit=null;hitW={nx:nx,ny:ny};}
+        if(proj>=0&&proj<=1){t=tt;hit=null;hitW={nx:nx,ny:ny,jaw:w.jaw};}
       }
     }
   });
@@ -1764,7 +1800,7 @@ function aimLine(){
       var tt=pr-Math.sqrt(m*m-d2);
       if(tt>0&&tt<t){
         var hx=cue.x+ux*tt,hy=cue.y+uy*tt;
-        t=tt;hit=null;hitW={nx:(hx-kn.x)/BR,ny:(hy-kn.y)/BR};
+        t=tt;hit=null;hitW={nx:(hx-kn.x)/BR,ny:(hy-kn.y)/BR,jaw:true};
       }
     }
   });
@@ -1775,7 +1811,7 @@ function aimLine(){
     if(uy>1e-8){ty=(H-BR-cue.y)/uy; if(ty<tx){nxB=0;nyB=-1;}}
     else if(uy< -1e-8){ty=(BR-cue.y)/uy; if(ty<tx){nxB=0;nyB=1;}}
     t=Math.min(tx,ty);
-    if(Number.isFinite(t)&&t>0)hitW={nx:nxB,ny:nyB};
+    if(Number.isFinite(t)&&t>0)hitW={nx:nxB,ny:nyB,jaw:false};
     else t=3000;
   }
   var ex=cue.x+ux*t,ey=cue.y+uy*t,arc=null;
@@ -1808,6 +1844,114 @@ function aimLine(){
     ctx.beginPath();ctx.moveTo(hit.x+R,hit.y+R);ctx.lineTo(hit.x+R+ox/ol*56.25,hit.y+R+oy/ol*56.25);ctx.stroke();
     var tx=-ny,ty=nx;if(tx*ux+ty*uy<0){tx=-tx;ty=-ty;}
     ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+tx*24,ey+R+ty*24);ctx.stroke();
+  }
+  if(netMode==='practice'&&!hit&&hitW){
+    var rnx=hitW.nx,rny=hitW.ny;
+    var rRest=hitW.jaw?0.76:0.85;
+    var rPp=(sliding&&power>0.05)?power:0.5;
+    var rV0=launchSpeed(powerToSpeed(rPp),elev||0,spin.y);
+    var rDist=arc?(arc.pts.length-1)*3:t;
+    var rKeepCurve=(elev||0)>=10;
+    var rV=rV0,rW=-spin.y*1.35*rV0,rSpx=spin.x||0,rTraveled=0,rIter=0;
+    if(jp&&rDist<=jp.R){
+      rTraveled=rDist;
+    }else if(jp){
+      rTraveled=jp.R;
+    }
+    while(rTraveled<rDist&&rV>0.04&&rIter<2500){
+      rTraveled+=rV;
+      var rCf=cueFriction(rV,rW,1);
+      rV=rCf.v;rW=rCf.w;
+      if(!rKeepCurve)rSpx*=0.98;
+      rIter++;
+    }
+    var rSpdIn=Math.max(0.05,rV);
+    var rVxIn=ux*rSpdIn,rVyIn=uy*rSpdIn;
+    var rVn=rVxIn*rnx+rVyIn*rny;
+    if(rVn<0){
+      var rSlowT=1-Math.min(1,rSpdIn/20);
+      rSlowT=rSlowT*rSlowT*(3-2*rSlowT);
+      var rVtDamp=Math.min(0.98,rRest*(0.88+0.42*rSlowT));
+      var rTxW=-rny,rTyW=rnx;
+      var rVt=rVxIn*rTxW+rVyIn*rTyW;
+      var rVx=rVt*rVtDamp*rTxW-rVn*rRest*rnx;
+      var rVy=rVt*rVtDamp*rTyW-rVn*rRest*rny;
+      if(Math.abs(rSpx)>0.001){
+        var rNormalImp=(1+rRest)*Math.abs(rVn);
+        var rLen0=Math.hypot(rVx,rVy)||1;
+        var rux0=rVx/rLen0,ruy0=rVy/rLen0;
+        var spX=-ruy0,spY=rux0;
+        if(spX*rnx+spY*rny>0){spX=-spX;spY=-spY;}
+        var inLen0=Math.hypot(rVxIn,rVyIn)||1;
+        var crossRef0=(rVxIn/inLen0)*rVy-(rVyIn/inLen0)*rVx;
+        var wallSign0=crossRef0>=0?1:-1;
+        var aimDx0=Math.cos(ang),aimDy0=Math.sin(ang);
+        var aimAlign0=(rVxIn/inLen0)*aimDx0+(rVyIn/inLen0)*aimDy0;
+        var relSign0=aimAlign0>=0?1:-1;
+        var effSpin0=rSpx*wallSign0*relSign0;
+        var spreadKick0=effSpin0*rNormalImp*0.081;
+        rVx+=spX*spreadKick0;
+        rVy+=spY*spreadKick0;
+      }
+      var rOutL=Math.hypot(rVx,rVy)||1;
+      var rux=rVx/rOutL,ruy=rVy/rOutL;
+      var rt=1e4,rHitBall=null;
+      balls.forEach(function(b){
+        if(b===cue||!b.on)return;
+        var fx=b.x-ex,fy=b.y-ey,pr=fx*rux+fy*ruy;if(pr<=0)return;
+        var d2=fx*fx+fy*fy-pr*pr,m=BR*2;
+        if(d2<m*m){var tt=pr-Math.sqrt(m*m-d2);if(tt>0.5&&tt<rt){rt=tt;rHitBall=b;}}
+      });
+      pockets.forEach(function(pk){
+        var fx=pk.x-ex,fy=pk.y-ey,pr=fx*rux+fy*ruy;if(pr<=0)return;
+        var d2=fx*fx+fy*fy-pr*pr,m=pk.sr;
+        if(d2<m*m){var tt=Math.max(0,pr-Math.sqrt(m*m-d2));if(tt>0.5&&tt<rt){rt=tt;rHitBall=null;}}
+      });
+      walls.forEach(function(w){
+        var dx=w.x2-w.x1,dy=w.y2-w.y1,len=Math.hypot(dx,dy);
+        var nx=-dy/len,ny=dx/len;
+        if((ex-w.x1)*nx+(ey-w.y1)*ny<0){nx=-nx;ny=-ny;}
+        var denom=rux*nx+ruy*ny;
+        if(denom<-0.0001){
+          var tt=(BR-((ex-w.x1)*nx+(ey-w.y1)*ny))/denom;
+          if(tt>0.5&&tt<rt){
+            var hx=ex+rux*tt-nx*BR,hy=ey+ruy*tt-ny*BR;
+            var proj=((hx-w.x1)*dx+(hy-w.y1)*dy)/(len*len);
+            if(proj>=0&&proj<=1){rt=tt;rHitBall=null;}
+          }
+        }
+      });
+      knuckles.forEach(function(kn){
+        var fx=kn.x-ex,fy=kn.y-ey,pr=fx*rux+fy*ruy;if(pr<=0)return;
+        var d2=fx*fx+fy*fy-pr*pr,m=BR;
+        if(d2<m*m){var tt=pr-Math.sqrt(m*m-d2);if(tt>0.5&&tt<rt){rt=tt;rHitBall=null;}}
+      });
+      if(rt>2000){
+        var rtx=Infinity,rty=Infinity;
+        if(rux>1e-8)rtx=(W-BR-ex)/rux;else if(rux<-1e-8)rtx=(BR-ex)/rux;
+        if(ruy>1e-8)rty=(H-BR-ey)/ruy;else if(ruy<-1e-8)rty=(BR-ey)/ruy;
+        rt=Math.min(rtx,rty);
+        if(!Number.isFinite(rt)||rt<=0)rt=0;
+      }
+      if(rt>1){
+        var rex=ex+rux*rt,rey=ey+ruy*rt;
+        ctx.save();
+        ctx.setLineDash([6,5]);
+        ctx.strokeStyle='rgba(255,235,150,.72)';
+        ctx.lineWidth=1.5;
+        ctx.beginPath();
+        ctx.moveTo(ex+R,ey+R);
+        ctx.lineTo(rex+R,rey+R);
+        ctx.stroke();
+        if(rHitBall){
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc(rex+R,rey+R,BR,0,7);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
   }
 }
 
@@ -1953,7 +2097,7 @@ function renderTableBG(){
   }
 
   // Garis Head String & Titik Segitiga (Foot Spot & Head Spot)
-  var footSpotY=100+4*(BR*2+0.5)*0.866;
+  var footSpotY=109+4*(BR*2+0.01)*0.8660254;
   ctx.strokeStyle='rgba(255,255,255,.16)';ctx.lineWidth=1.4;
   ctx.beginPath();ctx.moveTo(R,R+630);ctx.lineTo(R+W,R+630);ctx.stroke();
   ctx.fillStyle='rgba(255,255,255,.26)';
@@ -2306,6 +2450,7 @@ reset();fit();loop();
 
   function applyRemotePayload(data){
     if(!data)return;
+    if(typeof handleVoiceRemote==='function')handleVoiceRemote(data.rtc);
     if(data.slots){
       var now=Date.now();
       var p1=data.slots.p1 && (now - data.slots.p1.ts < SLOT_TTL) ? data.slots.p1 : null;
@@ -2379,6 +2524,7 @@ reset();fit();loop();
         if(typeof data.lastEnd.inHand==='boolean')inHand=data.lastEnd.inHand;
         done=!!data.lastEnd.done;
         moving=false;waitingEndState=false;fbWaitEndSince=0;
+        autoAimToNearestTarget();
         if(data.lastEnd.msg)msg(data.lastEnd.msg);
         hud();
       }
@@ -2529,6 +2675,7 @@ reset();fit();loop();
     var slot = myRole===0 ? 'p1' : 'p2';
     if(fbEnabled() && netMode==='online'){
       fbReq('DELETE','/slots/'+slot).catch(function(){});
+      if(typeof stopVoice==='function')stopVoice(true);
       if(myRole===0)fbReq('PUT','/started',false).catch(function(){});
     }
     fbJoinBaselineInitSeq=null;
@@ -2597,6 +2744,241 @@ reset();fit();loop();
 
   syncLobbyUI();
 })();
+
+// --- Voice Room 1v1 (WebRTC Audio via Firebase Signaling) ---
+var voiceBtn=document.getElementById('voice-btn');
+var voiceOffBtn=document.getElementById('voice-off-btn');
+var voiceAudio=document.getElementById('voice-audio');
+var voiceActive=false,voiceMuted=false,voiceConnecting=false,voiceRemoteRing=false;
+var voicePC=null,voiceStream=null;
+var voiceOfferSeq=0,voiceAnswerSeq=0,voiceSeenIce={};
+var voiceIceCfg={iceServers:[
+  {urls:'stun:stun.l.google.com:19302'},
+  {urls:'stun:stun1.l.google.com:19302'}
+]};
+
+function syncVoiceUI(){
+  if(!voiceBtn)return;
+  if(netMode!=='online'){
+    voiceBtn.style.display='none';
+    if(voiceOffBtn)voiceOffBtn.style.display='none';
+    return;
+  }
+  voiceBtn.style.display='';
+  voiceBtn.classList.remove('voice-live','voice-muted','voice-ring');
+  if(!voiceActive){
+    if(voiceOffBtn)voiceOffBtn.style.display='none';
+    if(voiceConnecting){voiceBtn.textContent='Menyambung...';}
+    else if(voiceRemoteRing){voiceBtn.textContent='Jawab Suara';voiceBtn.classList.add('voice-ring');}
+    else{voiceBtn.textContent='Suara';}
+  }else{
+    if(voiceOffBtn)voiceOffBtn.style.display='';
+    if(voiceMuted){voiceBtn.textContent='Mic Bisu';voiceBtn.classList.add('voice-muted');}
+    else{voiceBtn.textContent='Mic Aktif';voiceBtn.classList.add('voice-live');}
+  }
+}
+
+function stopVoice(clearRemote){
+  voiceActive=false;voiceMuted=false;voiceConnecting=false;voiceRemoteRing=false;
+  voiceOfferSeq=0;voiceAnswerSeq=0;voiceSeenIce={};
+  if(voicePC){
+    try{voicePC.onicecandidate=null;voicePC.ontrack=null;voicePC.onconnectionstatechange=null;voicePC.close();}catch(e){}
+    voicePC=null;
+  }
+  if(voiceStream){
+    try{voiceStream.getTracks().forEach(function(t){t.stop();});}catch(e){}
+    voiceStream=null;
+  }
+  if(voiceAudio){voiceAudio.srcObject=null;}
+  if(clearRemote&&fbEnabled()){
+    fbReq('DELETE','/rtc').catch(function(){});
+  }
+  syncVoiceUI();
+}
+
+function createVoicePC(){
+  if(voicePC){try{voicePC.close();}catch(e){}}
+  var pc=new RTCPeerConnection(voiceIceCfg);
+  voicePC=pc;
+  var icePath=(myRole===0)?'/rtc/iceP1':'/rtc/iceP2';
+  pc.onicecandidate=function(ev){
+    if(!ev.candidate||!fbEnabled()||netMode!=='online')return;
+    var key='c_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+    fbReq('PUT',icePath+'/'+key,ev.candidate.toJSON?ev.candidate.toJSON():{
+      candidate:ev.candidate.candidate,
+      sdpMid:ev.candidate.sdpMid,
+      sdpMLineIndex:ev.candidate.sdpMLineIndex
+    }).catch(function(){});
+  };
+  pc.ontrack=function(ev){
+    if(voiceAudio&&ev.streams&&ev.streams[0]){
+      voiceAudio.srcObject=ev.streams[0];
+      voiceAudio.play().catch(function(){});
+    }
+  };
+  pc.onconnectionstatechange=function(){
+    if(pc.connectionState==='connected'){
+      voiceConnecting=false;
+      msg('Voice room tersambung.');
+    }else if(pc.connectionState==='failed'){
+      msg('Koneksi suara gagal. Coba tutup & tekan Suara lagi.');
+    }
+    syncVoiceUI();
+  };
+  if(voiceStream){
+    voiceStream.getTracks().forEach(function(tr){pc.addTrack(tr,voiceStream);});
+  }
+  return pc;
+}
+
+function sendVoiceOffer(){
+  if(!voicePC||!fbEnabled())return;
+  var seq=Date.now();
+  voiceOfferSeq=seq;
+  voiceAnswerSeq=0;
+  voiceSeenIce={};
+  Promise.all([
+    fbReq('DELETE','/rtc/answer').catch(function(){}),
+    fbReq('DELETE','/rtc/iceP1').catch(function(){}),
+    fbReq('DELETE','/rtc/iceP2').catch(function(){})
+  ]).then(function(){
+    return voicePC.createOffer({offerToReceiveAudio:true});
+  }).then(function(offer){
+    return voicePC.setLocalDescription(offer);
+  }).then(function(){
+    return fbReq('PUT','/rtc/offer',{
+      from:fbClientId,seq:seq,
+      type:voicePC.localDescription.type,
+      sdp:voicePC.localDescription.sdp
+    });
+  }).catch(function(){
+    msg('Gagal membuat panggilan suara.');
+  });
+}
+
+function acceptVoiceOffer(offer){
+  if(!voiceActive||!offer||!offer.sdp)return;
+  if(offer.seq===voiceOfferSeq)return;
+  voiceOfferSeq=offer.seq;
+  voiceSeenIce={};
+  var pc=createVoicePC();
+  pc.setRemoteDescription(new RTCSessionDescription({type:offer.type||'offer',sdp:offer.sdp}))
+    .then(function(){return pc.createAnswer();})
+    .then(function(ans){return pc.setLocalDescription(ans);})
+    .then(function(){
+      var seq=Date.now();
+      voiceAnswerSeq=seq;
+      return fbReq('PUT','/rtc/answer',{
+        from:fbClientId,seq:seq,
+        type:pc.localDescription.type,
+        sdp:pc.localDescription.sdp
+      });
+    }).catch(function(){
+      msg('Gagal menjawab panggilan suara.');
+    });
+}
+
+function handleVoiceRemote(rtc){
+  if(netMode!=='online'){syncVoiceUI();return;}
+  if(!rtc){
+    if(voiceRemoteRing){voiceRemoteRing=false;syncVoiceUI();}
+    return;
+  }
+  var otherIce=(myRole===0)?rtc.iceP2:rtc.iceP1;
+  if(myRole===1){
+    if(rtc.offer&&rtc.offer.from!==fbClientId){
+      if(!voiceActive){
+        if(!voiceRemoteRing){voiceRemoteRing=true;syncVoiceUI();}
+      }else{
+        voiceRemoteRing=false;
+        if(rtc.offer.seq&&rtc.offer.seq!==voiceOfferSeq){
+          acceptVoiceOffer(rtc.offer);
+        }
+      }
+    }else if(voiceRemoteRing){
+      voiceRemoteRing=false;syncVoiceUI();
+    }
+  }else if(myRole===0&&voiceActive&&voicePC&&rtc.answer&&rtc.answer.from!==fbClientId){
+    if(rtc.answer.seq&&rtc.answer.seq!==voiceAnswerSeq&&voicePC.signalingState==='have-local-offer'){
+      voiceAnswerSeq=rtc.answer.seq;
+      voicePC.setRemoteDescription(new RTCSessionDescription({type:rtc.answer.type||'answer',sdp:rtc.answer.sdp}))
+        .catch(function(){});
+    }
+  }
+  if(voiceActive&&voicePC&&voicePC.remoteDescription&&otherIce&&typeof otherIce==='object'){
+    Object.keys(otherIce).forEach(function(k){
+      if(voiceSeenIce[k])return;
+      voiceSeenIce[k]=true;
+      var cand=otherIce[k];
+      if(cand&&cand.candidate){
+        voicePC.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){});
+      }
+    });
+  }
+}
+
+function startVoice(){
+  if(netMode!=='online'||!fbEnabled()){
+    msg('Voice room hanya tersedia di mode Online.');
+    return;
+  }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof RTCPeerConnection==='undefined'){
+    msg('Browser ini tidak mendukung voice chat WebRTC.');
+    return;
+  }
+  voiceConnecting=true;
+  syncVoiceUI();
+  navigator.mediaDevices.getUserMedia({
+    audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
+  }).then(function(stream){
+    voiceStream=stream;
+    voiceActive=true;
+    voiceMuted=false;
+    voiceRemoteRing=false;
+    createVoicePC();
+    if(myRole===0){
+      sendVoiceOffer();
+      msg('Voice room dibuka. Menunggu P2 menekan Jawab Suara...');
+    }else{
+      fbReq('GET','/rtc/offer').then(function(res){
+        if(res&&res.data&&res.data.sdp&&res.data.from!==fbClientId){
+          acceptVoiceOffer(res.data);
+          msg('Menyambungkan suara ke P1...');
+        }else{
+          msg('Mikrofon aktif. Menunggu P1 membuka Suara...');
+        }
+      }).catch(function(){});
+    }
+    syncVoiceUI();
+  }).catch(function(){
+    voiceConnecting=false;
+    voiceActive=false;
+    msg('Izin mikrofon ditolak atau tidak tersedia.');
+    syncVoiceUI();
+  });
+}
+
+if(voiceBtn){
+  voiceBtn.addEventListener('click',function(){
+    initAudio();
+    if(!voiceActive){
+      if(!voiceConnecting)startVoice();
+    }else{
+      voiceMuted=!voiceMuted;
+      if(voiceStream){
+        voiceStream.getAudioTracks().forEach(function(t){t.enabled=!voiceMuted;});
+      }
+      syncVoiceUI();
+    }
+  });
+}
+if(voiceOffBtn){
+  voiceOffBtn.addEventListener('click',function(){
+    stopVoice(true);
+    msg('Voice room ditutup.');
+  });
+}
+syncVoiceUI();
 
 })();
 </script>
