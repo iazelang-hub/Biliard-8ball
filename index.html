@@ -968,7 +968,7 @@ pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=42;
+var MAX_SPEED=43;
 function powerToSpeed(p){var c=Math.max(0,Math.min(1,p));return MAX_SPEED*c;}
 function shoot(p){
   var v=powerToSpeed(p);
@@ -1844,114 +1844,6 @@ function aimLine(){
     ctx.beginPath();ctx.moveTo(hit.x+R,hit.y+R);ctx.lineTo(hit.x+R+ox/ol*56.25,hit.y+R+oy/ol*56.25);ctx.stroke();
     var tx=-ny,ty=nx;if(tx*ux+ty*uy<0){tx=-tx;ty=-ty;}
     ctx.beginPath();ctx.moveTo(ex+R,ey+R);ctx.lineTo(ex+R+tx*24,ey+R+ty*24);ctx.stroke();
-  }
-  if(netMode==='practice'&&!hit&&hitW){
-    var rnx=hitW.nx,rny=hitW.ny;
-    var rRest=hitW.jaw?0.76:0.85;
-    var rPp=(sliding&&power>0.05)?power:0.5;
-    var rV0=launchSpeed(powerToSpeed(rPp),elev||0,spin.y);
-    var rDist=arc?(arc.pts.length-1)*3:t;
-    var rKeepCurve=(elev||0)>=10;
-    var rV=rV0,rW=-spin.y*1.35*rV0,rSpx=spin.x||0,rTraveled=0,rIter=0;
-    if(jp&&rDist<=jp.R){
-      rTraveled=rDist;
-    }else if(jp){
-      rTraveled=jp.R;
-    }
-    while(rTraveled<rDist&&rV>0.04&&rIter<2500){
-      rTraveled+=rV;
-      var rCf=cueFriction(rV,rW,1);
-      rV=rCf.v;rW=rCf.w;
-      if(!rKeepCurve)rSpx*=0.98;
-      rIter++;
-    }
-    var rSpdIn=Math.max(0.05,rV);
-    var rVxIn=ux*rSpdIn,rVyIn=uy*rSpdIn;
-    var rVn=rVxIn*rnx+rVyIn*rny;
-    if(rVn<0){
-      var rSlowT=1-Math.min(1,rSpdIn/20);
-      rSlowT=rSlowT*rSlowT*(3-2*rSlowT);
-      var rVtDamp=Math.min(0.98,rRest*(0.88+0.42*rSlowT));
-      var rTxW=-rny,rTyW=rnx;
-      var rVt=rVxIn*rTxW+rVyIn*rTyW;
-      var rVx=rVt*rVtDamp*rTxW-rVn*rRest*rnx;
-      var rVy=rVt*rVtDamp*rTyW-rVn*rRest*rny;
-      if(Math.abs(rSpx)>0.001){
-        var rNormalImp=(1+rRest)*Math.abs(rVn);
-        var rLen0=Math.hypot(rVx,rVy)||1;
-        var rux0=rVx/rLen0,ruy0=rVy/rLen0;
-        var spX=-ruy0,spY=rux0;
-        if(spX*rnx+spY*rny>0){spX=-spX;spY=-spY;}
-        var inLen0=Math.hypot(rVxIn,rVyIn)||1;
-        var crossRef0=(rVxIn/inLen0)*rVy-(rVyIn/inLen0)*rVx;
-        var wallSign0=crossRef0>=0?1:-1;
-        var aimDx0=Math.cos(ang),aimDy0=Math.sin(ang);
-        var aimAlign0=(rVxIn/inLen0)*aimDx0+(rVyIn/inLen0)*aimDy0;
-        var relSign0=aimAlign0>=0?1:-1;
-        var effSpin0=rSpx*wallSign0*relSign0;
-        var spreadKick0=effSpin0*rNormalImp*0.081;
-        rVx+=spX*spreadKick0;
-        rVy+=spY*spreadKick0;
-      }
-      var rOutL=Math.hypot(rVx,rVy)||1;
-      var rux=rVx/rOutL,ruy=rVy/rOutL;
-      var rt=1e4,rHitBall=null;
-      balls.forEach(function(b){
-        if(b===cue||!b.on)return;
-        var fx=b.x-ex,fy=b.y-ey,pr=fx*rux+fy*ruy;if(pr<=0)return;
-        var d2=fx*fx+fy*fy-pr*pr,m=BR*2;
-        if(d2<m*m){var tt=pr-Math.sqrt(m*m-d2);if(tt>0.5&&tt<rt){rt=tt;rHitBall=b;}}
-      });
-      pockets.forEach(function(pk){
-        var fx=pk.x-ex,fy=pk.y-ey,pr=fx*rux+fy*ruy;if(pr<=0)return;
-        var d2=fx*fx+fy*fy-pr*pr,m=pk.sr;
-        if(d2<m*m){var tt=Math.max(0,pr-Math.sqrt(m*m-d2));if(tt>0.5&&tt<rt){rt=tt;rHitBall=null;}}
-      });
-      walls.forEach(function(w){
-        var dx=w.x2-w.x1,dy=w.y2-w.y1,len=Math.hypot(dx,dy);
-        var nx=-dy/len,ny=dx/len;
-        if((ex-w.x1)*nx+(ey-w.y1)*ny<0){nx=-nx;ny=-ny;}
-        var denom=rux*nx+ruy*ny;
-        if(denom<-0.0001){
-          var tt=(BR-((ex-w.x1)*nx+(ey-w.y1)*ny))/denom;
-          if(tt>0.5&&tt<rt){
-            var hx=ex+rux*tt-nx*BR,hy=ey+ruy*tt-ny*BR;
-            var proj=((hx-w.x1)*dx+(hy-w.y1)*dy)/(len*len);
-            if(proj>=0&&proj<=1){rt=tt;rHitBall=null;}
-          }
-        }
-      });
-      knuckles.forEach(function(kn){
-        var fx=kn.x-ex,fy=kn.y-ey,pr=fx*rux+fy*ruy;if(pr<=0)return;
-        var d2=fx*fx+fy*fy-pr*pr,m=BR;
-        if(d2<m*m){var tt=pr-Math.sqrt(m*m-d2);if(tt>0.5&&tt<rt){rt=tt;rHitBall=null;}}
-      });
-      if(rt>2000){
-        var rtx=Infinity,rty=Infinity;
-        if(rux>1e-8)rtx=(W-BR-ex)/rux;else if(rux<-1e-8)rtx=(BR-ex)/rux;
-        if(ruy>1e-8)rty=(H-BR-ey)/ruy;else if(ruy<-1e-8)rty=(BR-ey)/ruy;
-        rt=Math.min(rtx,rty);
-        if(!Number.isFinite(rt)||rt<=0)rt=0;
-      }
-      if(rt>1){
-        var rex=ex+rux*rt,rey=ey+ruy*rt;
-        ctx.save();
-        ctx.setLineDash([6,5]);
-        ctx.strokeStyle='rgba(255,235,150,.72)';
-        ctx.lineWidth=1.5;
-        ctx.beginPath();
-        ctx.moveTo(ex+R,ey+R);
-        ctx.lineTo(rex+R,rey+R);
-        ctx.stroke();
-        if(rHitBall){
-          ctx.setLineDash([]);
-          ctx.beginPath();
-          ctx.arc(rex+R,rey+R,BR,0,7);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
   }
 }
 
