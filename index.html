@@ -9,7 +9,7 @@
 <style>
 :root{--bg:#000;--ink:#f1e6d3;--muted:#b9a88f;--btn:#f1e6d3;--btn-ink:#17110c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+body{background-color:#120d08;background-image:radial-gradient(circle at 50% 45%,rgba(18,13,8,.10),rgba(5,4,3,.52)),url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='76' height='76' viewBox='0 0 64 64'><g fill='%23d9a441' fill-opacity='0.06' stroke='%23d9a441' stroke-opacity='0.34' stroke-width='1.4'><ellipse cx='16' cy='16' rx='10' ry='14' transform='rotate(45 16 16)'/><ellipse cx='48' cy='16' rx='10' ry='14' transform='rotate(-45 48 16)'/><ellipse cx='16' cy='48' rx='10' ry='14' transform='rotate(-45 16 48)'/><ellipse cx='48' cy='48' rx='10' ry='14' transform='rotate(45 48 48)'/></g><g fill='%23f5d79f' fill-opacity='0.22'><circle cx='32' cy='32' r='3.6'/><circle cx='0' cy='0' r='2.8'/><circle cx='64' cy='0' r='2.8'/><circle cx='0' cy='64' r='2.8'/><circle cx='64' cy='64' r='2.8'/><circle cx='32' cy='0' r='1.6'/><circle cx='32' cy='64' r='1.6'/><circle cx='0' cy='32' r='1.6'/><circle cx='64' cy='32' r='1.6'/></g><g fill='none' stroke='%23f5d79f' stroke-opacity='0.18' stroke-width='1.0'><path d='M32 21 L43 32 L32 43 L21 32 Z'/></g></svg>");background-repeat:no-repeat,repeat;background-size:cover,76px 76px;color:var(--ink);font-family:Georgia,"Times New Roman",serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 header{display:flex;gap:14px;font-size:14px;color:var(--muted)}
 header span{padding-bottom:2px;border-bottom:2px solid transparent}
 header span.turn{color:var(--ink);border-bottom-color:#d9a441}
@@ -66,7 +66,7 @@ canvas{display:block;touch-action:none}
 button{font:inherit;font-size:14px;background:var(--btn);color:var(--btn-ink);border:0;border-radius:999px;padding:7px 16px;cursor:pointer;white-space:nowrap}
 button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
 
-#lobby-screen{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;background:radial-gradient(circle at 50% 25%,rgba(44,32,20,.92),rgba(6,6,8,.97));backdrop-filter:blur(6px)}
+#lobby-screen{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;background-color:#0d2332;background-image:radial-gradient(circle at 50% 35%,rgba(26,112,158,.48),rgba(8,14,20,.88)),url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'><defs><radialGradient id='g1' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%23ffe675'/><stop offset='55%25' stop-color='%23e5b31d'/><stop offset='100%25' stop-color='%235a4105'/></radialGradient><radialGradient id='g2' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%2363a2ff'/><stop offset='55%25' stop-color='%231d52bd'/><stop offset='100%25' stop-color='%23081a4a'/></radialGradient><radialGradient id='g3' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%23ff726a'/><stop offset='55%25' stop-color='%23c4251e'/><stop offset='100%25' stop-color='%234a0806'/></radialGradient><radialGradient id='g8' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%23555a66'/><stop offset='50%25' stop-color='%231b1d24'/><stop offset='100%25' stop-color='%23050608'/></radialGradient><radialGradient id='g5' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%23ffad5c'/><stop offset='55%25' stop-color='%23d96512'/><stop offset='100%25' stop-color='%23542003'/></radialGradient><radialGradient id='g6' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%234de08d'/><stop offset='55%25' stop-color='%23158246'/><stop offset='100%25' stop-color='%23062e17'/></radialGradient><radialGradient id='g4' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%23b582f0'/><stop offset='55%25' stop-color='%235c2a94'/><stop offset='100%25' stop-color='%2320093b'/></radialGradient><radialGradient id='gw' cx='35%25' cy='32%25' r='68%25'><stop offset='0%25' stop-color='%23ffffff'/><stop offset='70%25' stop-color='%23dcd6c9'/><stop offset='100%25' stop-color='%238c8474'/></radialGradient></defs><g opacity='0.52'><circle cx='52' cy='54' r='22' fill='url(%23g8)'/><circle cx='52' cy='54' r='9' fill='%23f4f1ea'/><text x='52' y='58' text-anchor='middle' font-family='sans-serif' font-size='11' font-weight='bold' fill='%23111'>8</text><circle cx='164' cy='46' r='19' fill='url(%23g1)'/><circle cx='164' cy='46' r='7.8' fill='%23f4f1ea'/><text x='164' y='50' text-anchor='middle' font-family='sans-serif' font-size='10' font-weight='bold' fill='%23111'>1</text><circle cx='112' cy='112' r='18' fill='url(%23g2)'/><circle cx='112' cy='112' r='7.5' fill='%23f4f1ea'/><text x='112' y='115.5' text-anchor='middle' font-family='sans-serif' font-size='9.5' font-weight='bold' fill='%23111'>2</text><circle cx='44' cy='168' r='20' fill='url(%23g3)'/><circle cx='44' cy='168' r='8.2' fill='%23f4f1ea'/><text x='44' y='172' text-anchor='middle' font-family='sans-serif' font-size='10' font-weight='bold' fill='%23111'>3</text><circle cx='178' cy='158' r='21' fill='url(%23g6)'/><circle cx='178' cy='158' r='8.5' fill='%23f4f1ea'/><text x='178' y='162' text-anchor='middle' font-family='sans-serif' font-size='10' font-weight='bold' fill='%23111'>6</text><circle cx='196' cy='102' r='13' fill='url(%23g5)'/><circle cx='196' cy='102' r='5.5' fill='%23f4f1ea'/><text x='196' y='105' text-anchor='middle' font-family='sans-serif' font-size='7' font-weight='bold' fill='%23111'>5</text><circle cx='18' cy='110' r='13' fill='url(%23g4)'/><circle cx='18' cy='110' r='5.5' fill='%23f4f1ea'/><text x='18' y='113' text-anchor='middle' font-family='sans-serif' font-size='7' font-weight='bold' fill='%23111'>4</text><circle cx='112' cy='20' r='13' fill='url(%23gw)'/><circle cx='115' cy='18' r='2.6' fill='%23e24030'/></g></svg>");background-repeat:no-repeat,repeat;background-size:cover,220px 220px;backdrop-filter:blur(4px)}
 #lobby-screen.hidden{display:none}
 .lobby-card{width:min(94vw,410px);border-radius:24px;padding:22px 18px 20px;background:linear-gradient(180deg,rgba(32,28,24,.96),rgba(14,13,12,.98));border:1px solid rgba(217,164,65,.32);box-shadow:0 22px 54px rgba(0,0,0,.78);display:flex;flex-direction:column;align-items:center;gap:14px}
 .lobby-banner{width:100%;border-radius:16px;padding:14px 16px;background:linear-gradient(135deg,#176f9e,#0d4668);border:2px solid rgba(245,215,159,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);text-align:center}
@@ -264,7 +264,7 @@ var SPIN_OFFSET=0.3;
 var SPIN_ACC=0.34;
 var aw=document.getElementById('aw'),awc=aw.getContext('2d'),big=document.getElementById('big'),bsp=document.getElementById('bsp'),bctx=bsp.getContext('2d');
 var elevCv=document.getElementById('elev-cv'),ectx=elevCv.getContext('2d'),elevValEl=document.getElementById('elev-val'),elevBadgeEl=document.getElementById('elev-badge');
-var balls,cue,turn,groups,ang,power,spin,elev,moving,done,inHand,firstHit,railBeforeEight,potted,scratch,dragAim,dragCue,sliding,lastX,lastA,tapX,tapY,moved;
+var balls,cue,turn,groups,ang,power,spin,elev,moving,done,inHand,firstHit,railBeforeEight,isBreakShot,potted,scratch,dragAim,dragCue,dragBall,sliding,lastX,lastA,tapX,tapY,moved;
 
 var AC=null;
 function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();ensureClackBuffers();}
@@ -652,6 +652,7 @@ function resetRoomForNewMatch(reasonMsg){
     turn: turn,
     groups: groups.slice(),
     inHand: inHand,
+    isBreakShot: isBreakShot,
     done: done,
     msg: reasonMsg || 'Match baru dimulai. Giliran P1 menembak.'
   };
@@ -904,13 +905,13 @@ function updateAndDrawRack(){
 
 function reset(fromHostSync){
   balls=[];falls=[];rackBalls=[];groups=[null,null];turn=0;ang=-Math.PI/2;power=0;spin={x:0,y:0};elev=0;
-  moving=false;done=false;inHand=true;firstHit=null;railBeforeEight=false;potted=[];scratch=false;
+  moving=false;done=false;inHand=true;firstHit=null;railBeforeEight=false;isBreakShot=true;potted=[];scratch=false;
   var d=BR*2+0.01,k=0,rackApexY=109+4*d*0.8660254;
   cue={x:W/2,y:630+BR,vx:0,vy:0,z:0,vz:0,elev:0,n:0,on:true,dx:0,dy:-1,sp:0,M:newM()};balls.push(cue);
   if(netMode==='practice'){
     balls.push({x:W/2,y:rackApexY-2*d*0.866,vx:0,vy:0,n:8,on:true,M:newM()});
     hud();drawSpin();drawElev();knobUp();
-    msg('Mode Latihan: geser bola putih sesukamu, uji efek & latihan pantulan!');
+    msg('Mode Latihan: geser bola putih atau bola hitam sesukamu, uji efek & latihan pantulan!');
     return;
   }
   var nums=[1,2,3,4,5,6,7,9,10,11,12,13,14,15].sort(function(){return Math.random()-0.5});
@@ -918,14 +919,17 @@ function reset(fromHostSync){
   for(var r=0;r<5;r++)for(var i=0;i<=r;i++)
     balls.push({x:W/2+(i-r/2)*d+(Math.random()-0.5)*0.08,y:rackApexY-r*d*0.8660254+(Math.random()-0.5)*0.08,vx:0,vy:0,n:nums[k++],on:true,M:newM()});
   hud();drawSpin();drawElev();knobUp();
-  msg('Bidik & tarik stik kiri. Jangan sentuh bola lawan; saat giliran bola 8, wajib di-ban lewat karet.');
+  msg('Bidik & tarik stik kiri. Meja terbuka sesudah break; bola 8 boleh ditembak langsung.');
 }
 
 function pos(e){var r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*TW-R,y:(e.clientY-r.top)/r.height*TH-R};}
 cv.addEventListener('pointerdown',function(e){
   initAudio();if(!canAct())return;
   cv.setPointerCapture(e.pointerId);var p=pos(e);
-  if(inHand&&Math.hypot(p.x-cue.x,p.y-cue.y)<32)dragCue=true;else{dragAim=true;moved=false;tapX=e.clientX;tapY=e.clientY;lastX=e.clientX;lastA=Math.atan2(p.y-cue.y,p.x-cue.x);}
+  var b8p=(netMode==='practice'&&!moving&&!done)?balls.find(function(b){return b.n===8&&b.on;}):null;
+  if(inHand&&Math.hypot(p.x-cue.x,p.y-cue.y)<32)dragCue=true;
+  else if(b8p&&Math.hypot(p.x-b8p.x,p.y-b8p.y)<32)dragBall=b8p;
+  else{dragAim=true;moved=false;tapX=e.clientX;tapY=e.clientY;lastX=e.clientX;lastA=Math.atan2(p.y-cue.y,p.x-cue.x);}
 });
 cv.addEventListener('pointermove',function(e){
   if(Math.hypot(e.clientX-tapX,e.clientY-tapY)>8)moved=true;
@@ -936,6 +940,10 @@ cv.addEventListener('pointermove',function(e){
     var y=Math.max(minY,Math.min(H-CD-BR,p.y)),ok=true;
     balls.forEach(function(b){if(b!==cue&&b.on&&Math.hypot(b.x-x,b.y-y)<BR*2)ok=false;});
     if(ok){cue.x=x;cue.y=y;sendNet({type:'cueMove',x:x,y:y});}
+  }else if(dragBall){
+    var p=pos(e),x=Math.max(CD+BR,Math.min(W-CD-BR,p.x)),y=Math.max(CD+BR,Math.min(H-CD-BR,p.y)),ok=true;
+    balls.forEach(function(b){if(b!==dragBall&&b.on&&Math.hypot(b.x-x,b.y-y)<BR*2)ok=false;});
+    if(ok){dragBall.x=x;dragBall.y=y;}
   }else if(dragAim){
     var q=pos(e),dist=Math.hypot(q.x-cue.x,q.y-cue.y),a=Math.atan2(q.y-cue.y,q.x-cue.x);
     if(dist>60){var da=a-lastA;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;ang+=da;}
@@ -951,7 +959,7 @@ function endDrag(e){
     if(best){ang=Math.atan2(best.y-cue.y,best.x-cue.x);msg('Membidik bola '+best.n+'. Tarik stik kiri ke bawah, lalu lepas.');}
     else if(Math.hypot(p.x-cue.x,p.y-cue.y)>BR*1.5){ang=Math.atan2(p.y-cue.y,p.x-cue.x);msg('Membidik titik yang diketuk. Tarik stik kiri ke bawah, lalu lepas.');}
   }
-  dragAim=false;dragCue=false;
+  dragAim=false;dragCue=false;dragBall=null;
 }
 cv.addEventListener('wheel',function(e){e.preventDefault();ang+=e.deltaY*0.0008;},{passive:false});
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
@@ -1117,7 +1125,7 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
     // pantulan cermin (tidak melebar drastis saat karet lebih redam).
     // Pada tembakan pelan, komponen tangensial sedikit lebih utuh agar melebar halus.
     var spdIn=Math.hypot(b.vx,b.vy);
-    var slowT=1-Math.min(1,spdIn/20);
+    var slowT=1-Math.min(1,spdIn/26);
     slowT=slowT*slowT*(3-2*slowT);
     var vtDamp=Math.min(0.98,rest*(0.88+0.42*slowT));
     var txW=-ny,tyW=nx;
@@ -1538,6 +1546,7 @@ function step(dtScale){
         groups:groups.slice(),
         turn:turn,
         inHand:inHand,
+        isBreakShot:isBreakShot,
         done:done,
         msg:msgEl.textContent
       });
@@ -1586,10 +1595,11 @@ function resolve(){
     }
     inHand=true;turn=0;
     autoAimToNearestTarget();
-    msg(resp.length?'Mode Latihan: '+resp.join(' & ')+' dikembalikan ke meja.':'Mode Latihan: bebas geser bola putih, uji efek & pantulan!');
+    msg(resp.length?'Mode Latihan: '+resp.join(' & ')+' dikembalikan ke meja.':'Mode Latihan: bebas geser bola putih atau bola hitam, uji efek & pantulan!');
     hud();return;
   }
   var me=turn,opp=1-me,foul=false,why='',nm='Pemain '+(me+1);
+  var wasBreak=isBreakShot;isBreakShot=false;
   var eight=potted.some(function(b){return b.n===8});
   if(!firstHit){foul=true;why='tidak mengenai bola';}
   else if(groups[me]){
@@ -1597,7 +1607,6 @@ function resolve(){
     var need=(remaining(groups[me])+own)>0?groups[me]:'eight';
     if(need==='eight'){
       if(firstHit.n!==8){foul=true;why='salah bola pertama';}
-      else if(!railBeforeEight){foul=true;why='bola 8 harus di-ban lewat karet';}
     }else{
       var fg=grp(firstHit.n);
       if(fg!==groups[me]){
@@ -1613,17 +1622,17 @@ function resolve(){
     msg(win?nm+' memasukkan bola 8. '+nm+' MENANG! 🎉':nm+' kalah ('+(foul?why:'bola 8 masuk terlalu cepat')+'). Pemain '+(opp+1)+' menang!');
     hud();return;
   }
-  if(!foul&&!groups[me]){
+  if(!foul&&!groups[me]&&!wasBreak){
     var f=potted[0];
     if(f){groups[me]=grp(f.n);groups[opp]=groups[me]==='solid'?'stripe':'solid';}
   }
-  var mine=potted.some(function(b){return grp(b.n)===groups[me]});
+  var mine=(wasBreak&&!foul&&potted.length>0)||potted.some(function(b){return grp(b.n)===groups[me]});
   if(scratch){
     cue.on=true;cue.x=W/2;cue.y=630+BR;cue.vx=cue.vy=0;
     balls.forEach(function(b){if(b!==cue&&b.on&&Math.hypot(b.x-cue.x,b.y-cue.y)<BR*2)b.y-=BR*3;});
   }
   if(foul){turn=opp;inHand=true;msg('Foul: '+why+'. Pemain '+(opp+1)+' boleh geser bola putih, lalu bidik.');}
-  else if(mine)msg(nm+' masuk! Tembak lagi.');
+  else if(mine)msg(wasBreak&&!groups[me]?nm+' masuk saat break! Meja masih terbuka — tembak lagi untuk pilih Polos/Belang.':nm+' masuk! Tembak lagi.');
   else{turn=opp;msg('Giliran Pemain '+(turn+1)+'.');}
   autoAimToNearestTarget();
   hud();
@@ -1821,7 +1830,7 @@ function aimLine(){
   }
   var invalidHit=hit&&!isValidFirstHit(hit);
   ctx.strokeStyle=invalidHit?'rgba(239,68,68,.92)':'rgba(255,255,255,.85)';
-  ctx.lineWidth=invalidHit?2:1.6;
+  ctx.lineWidth=invalidHit?3:2.6;
   var pathPts=arc?arc.pts:[[cue.x,cue.y],[ex,ey]];
   function strokePts(pts){ctx.beginPath();ctx.moveTo(pts[0][0]+R,pts[0][1]+R);for(var ai=1;ai<pts.length;ai++)ctx.lineTo(pts[ai][0]+R,pts[ai][1]+R);ctx.stroke();}
   if(jp){
@@ -1848,52 +1857,196 @@ function aimLine(){
 }
 
 function stick(){
-  var ux=Math.cos(ang),uy=Math.sin(ang),d=BR_VIS+4+power*70;
+  var d=BR_VIS+4+power*70;
   var elevScale=Math.cos(((elev||0)*Math.PI/180)*0.85);
-  var sLen=420*elevScale;
+  var sLen=425*elevScale;
   var x0=cue.x+R,y0=cue.y+R;
-  function seg(a,b,w,stroke){
-    ctx.strokeStyle=stroke;ctx.lineWidth=w;
-    ctx.beginPath();
-    ctx.moveTo(x0-ux*(d+a),y0-uy*(d+a));
-    ctx.lineTo(x0-ux*(d+b),y0-uy*(d+b));
-    ctx.stroke();
+
+  function wAt(t){
+    // Smooth tapered half-width: tip ~2.1px -> butt ~5.8px
+    return (2.1+3.7*Math.pow(Math.max(0,Math.min(1,t/sLen)),0.92));
   }
+  function taperPoly(a,b,extraA,extraB){
+    var wa=wAt(a)+(extraA||0),wb=wAt(b)+(extraB||0);
+    ctx.beginPath();
+    ctx.moveTo(d+a,-wa);
+    ctx.lineTo(d+b,-wb);
+    ctx.lineTo(d+b,wb);
+    ctx.lineTo(d+a,wa);
+    ctx.closePath();
+  }
+
   ctx.save();
-  ctx.shadowColor='rgba(0,0,0,.42)';
-  ctx.shadowBlur=6;
+  ctx.translate(x0,y0);
+  ctx.rotate(ang+Math.PI);
+
+  // 1. Bayangan lembut meruncing di atas kain meja
+  ctx.save();
+  ctx.shadowColor='rgba(0,0,0,.46)';
+  ctx.shadowBlur=7;
   ctx.shadowOffsetX=2.5;
-  ctx.shadowOffsetY=3.5;
-  ctx.lineCap='round';
-  ctx.strokeStyle='rgba(0,0,0,.35)';
-  ctx.lineWidth=7.2;
-  ctx.beginPath();
-  ctx.moveTo(x0-ux*d,y0-uy*d);
-  ctx.lineTo(x0-ux*(d+sLen),y0-uy*(d+sLen));
-  ctx.stroke();
+  ctx.shadowOffsetY=4.0;
+  ctx.fillStyle='rgba(0,0,0,.28)';
+  taperPoly(0,sLen,0,0);
+  ctx.fill();
   ctx.restore();
 
-  var p1=9.5*elevScale,p2=230*elevScale,p3=233.5*elevScale,p4=408*elevScale,p5=410.5*elevScale,p6=418*elevScale,p7=421*elevScale;
-  var shaftGrad=ctx.createLinearGradient(x0-ux*(d+p1),y0-uy*(d+p1),x0-ux*(d+p2),y0-uy*(d+p2));
-  shaftGrad.addColorStop(0,'#f5d79f');
-  shaftGrad.addColorStop(0.6,'#d8a45c');
-  shaftGrad.addColorStop(1,'#b5813d');
+  var pTip=5.0*elevScale;
+  var pFer=11.5*elevScale;
+  var pJoint=215*elevScale;
+  var pJointEnd=223*elevScale;
+  var pForeEnd=298*elevScale;
+  var pWrapEnd=374*elevScale;
+  var pCapStart=406*elevScale;
+  var pCapEnd=416*elevScale;
 
-  var buttGrad=ctx.createLinearGradient(x0-ux*(d+p3),y0-uy*(d+p3),x0-ux*(d+p7),y0-uy*(d+p7));
-  buttGrad.addColorStop(0,'#5b341a');
-  buttGrad.addColorStop(0.55,'#2a160b');
-  buttGrad.addColorStop(1,'#160b05');
+  // 2. Tip kulit biru membulat (chalked cue tip)
+  var wt=wAt(pTip);
+  var tipGrad=ctx.createLinearGradient(0,-wt,0,wt);
+  tipGrad.addColorStop(0,'#174569');
+  tipGrad.addColorStop(0.32,'#62c3f7');
+  tipGrad.addColorStop(0.65,'#2b83bf');
+  tipGrad.addColorStop(1,'#12344f');
+  ctx.fillStyle=tipGrad;
+  ctx.beginPath();
+  ctx.moveTo(d+pTip,-wt);
+  ctx.quadraticCurveTo(d-0.8,0,d+pTip,wt);
+  ctx.closePath();
+  ctx.fill();
 
-  ctx.lineCap='butt';
-  seg(0,4.5*elevScale,4.2,'#3b9ed8');
-  seg(4.5*elevScale,p1,4.6,'#f7f5ef');
-  seg(p1,p2,5.0,shaftGrad);
-  seg(p2,p3,5.6,'#d9a441');
-  seg(p3,p4,7.2,buttGrad);
-  seg(p4,p5,7.5,'#d9a441');
-  seg(p5,p6,7.2,buttGrad);
-  ctx.lineCap='round';
-  seg(p6,p7,7.2,'#141416');
+  // 3. Ferrule putih gading dengan efek silinder 3D
+  var wf=wAt(pFer);
+  var ferGrad=ctx.createLinearGradient(0,-wf,0,wf);
+  ferGrad.addColorStop(0,'#9fa5ad');
+  ferGrad.addColorStop(0.30,'#ffffff');
+  ferGrad.addColorStop(0.72,'#ece9e2');
+  ferGrad.addColorStop(1,'#7d838c');
+  ctx.fillStyle=ferGrad;
+  taperPoly(pTip,pFer);
+  ctx.fill();
+
+  // 4. Shaft kayu maple meruncing halus (gradien silinder + kilap)
+  var wj=wAt(pJoint);
+  var shaftGrad=ctx.createLinearGradient(0,-wj,0,wj);
+  shaftGrad.addColorStop(0.00,'#805d2f');
+  shaftGrad.addColorStop(0.24,'#f7e2b2');
+  shaftGrad.addColorStop(0.45,'#edd093');
+  shaftGrad.addColorStop(0.76,'#c79a57');
+  shaftGrad.addColorStop(1.00,'#6d4c23');
+  ctx.fillStyle=shaftGrad;
+  taperPoly(pFer,pJoint);
+  ctx.fill();
+
+  // Serat tipis maple memanjang
+  ctx.strokeStyle='rgba(120,78,30,.22)';
+  ctx.lineWidth=0.6;
+  ctx.beginPath();
+  ctx.moveTo(d+pFer+6,0.6);ctx.lineTo(d+pJoint-6,1.2);
+  ctx.moveTo(d+pFer+18,-0.8);ctx.lineTo(d+pJoint-24,-1.4);
+  ctx.stroke();
+
+  // 5. Ring Joint (kuningan / krom dengan garis hitam tipis)
+  var jGrad=ctx.createLinearGradient(0,-wj-0.5,0,wj+0.5);
+  jGrad.addColorStop(0,'#5e4312');
+  jGrad.addColorStop(0.30,'#ffe79c');
+  jGrad.addColorStop(0.55,'#d9a441');
+  jGrad.addColorStop(1,'#47310b');
+  ctx.fillStyle=jGrad;
+  taperPoly(pJoint,pJointEnd);
+  ctx.fill();
+  ctx.fillStyle='#14110f';
+  taperPoly(pJoint,pJoint+1.8*elevScale);ctx.fill();
+  taperPoly(pJointEnd-1.8*elevScale,pJointEnd);ctx.fill();
+
+  // 6. Forearm kayu rosewood gelap + tatahan (inlay) segitiga runcing klasik
+  var wfe=wAt(pForeEnd);
+  var foreGrad=ctx.createLinearGradient(0,-wfe,0,wfe);
+  foreGrad.addColorStop(0.00,'#170b06');
+  foreGrad.addColorStop(0.28,'#6a3820');
+  foreGrad.addColorStop(0.52,'#442111');
+  foreGrad.addColorStop(0.82,'#261209');
+  foreGrad.addColorStop(1.00,'#100704');
+  ctx.fillStyle=foreGrad;
+  taperPoly(pJointEnd,pForeEnd);
+  ctx.fill();
+
+  // Inlay runcing emas-gading di forearm
+  var inStart=pJointEnd+10*elevScale,inEnd=pForeEnd-8*elevScale;
+  var wIn=wAt(inEnd)*0.55;
+  ctx.fillStyle='rgba(241,218,166,.78)';
+  ctx.beginPath();
+  ctx.moveTo(d+inStart,0);
+  ctx.lineTo(d+inEnd,-wIn);
+  ctx.lineTo(d+inEnd,wIn);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle='#2a150b';
+  ctx.beginPath();
+  ctx.moveTo(d+inStart+14*elevScale,0);
+  ctx.lineTo(d+inEnd,-wIn*0.58);
+  ctx.lineTo(d+inEnd,wIn*0.58);
+  ctx.closePath();
+  ctx.fill();
+
+  // 7. Grip / Irish linen wrap hitam bertekstur
+  var ww=wAt(pWrapEnd);
+  var wrapGrad=ctx.createLinearGradient(0,-ww,0,ww);
+  wrapGrad.addColorStop(0.00,'#0c0c0e');
+  wrapGrad.addColorStop(0.32,'#34363c');
+  wrapGrad.addColorStop(0.58,'#1d1f24');
+  wrapGrad.addColorStop(1.00,'#070709');
+  ctx.fillStyle=wrapGrad;
+  taperPoly(pForeEnd,pWrapEnd);
+  ctx.fill();
+
+  // Garis lilitan tipis pada grip
+  ctx.strokeStyle='rgba(255,255,255,.10)';
+  ctx.lineWidth=0.65;
+  for(var gx=pForeEnd+4*elevScale;gx<pWrapEnd-2*elevScale;gx+=4.2*elevScale){
+    var gw=wAt(gx)*0.94;
+    ctx.beginPath();ctx.moveTo(d+gx,-gw);ctx.lineTo(d+gx,gw);ctx.stroke();
+  }
+
+  // Ring tipis emas pembatas grip
+  ctx.fillStyle=jGrad;
+  taperPoly(pForeEnd-1.8*elevScale,pForeEnd+1.2*elevScale);ctx.fill();
+  taperPoly(pWrapEnd-1.2*elevScale,pWrapEnd+1.8*elevScale);ctx.fill();
+
+  // 8. Butt sleeve rosewood dengan aksen gading & emas
+  var wb=wAt(pCapStart);
+  ctx.fillStyle=foreGrad;
+  taperPoly(pWrapEnd,pCapStart);
+  ctx.fill();
+  var midSleeve=(pWrapEnd+pCapStart)*0.5;
+  ctx.fillStyle='rgba(241,218,166,.75)';
+  taperPoly(midSleeve-3.5*elevScale,midSleeve+3.5*elevScale);
+  ctx.fill();
+  ctx.fillStyle=jGrad;
+  taperPoly(midSleeve-4.8*elevScale,midSleeve-3.5*elevScale);ctx.fill();
+  taperPoly(midSleeve+3.5*elevScale,midSleeve+4.8*elevScale);ctx.fill();
+
+  // 9. Butt cap gading & karet bumper bulat di ujung belakang
+  ctx.fillStyle=ferGrad;
+  taperPoly(pCapStart,pCapEnd);
+  ctx.fill();
+  ctx.fillStyle='#121316';
+  ctx.beginPath();
+  ctx.moveTo(d+pCapEnd,-wb);
+  ctx.lineTo(d+sLen-3,-wb*0.92);
+  ctx.quadraticCurveTo(d+sLen+2.5,0,d+sLen-3,wb*0.92);
+  ctx.lineTo(d+pCapEnd,wb);
+  ctx.closePath();
+  ctx.fill();
+
+  // 10. Kilap specular halus di sepanjang sisi atas stik (efek lampu meja)
+  ctx.strokeStyle='rgba(255,255,255,.26)';
+  ctx.lineWidth=1.0;
+  ctx.beginPath();
+  ctx.moveTo(d+pTip,-wAt(pTip)*0.42);
+  ctx.lineTo(d+pCapEnd,-wAt(pCapEnd)*0.42);
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 // Helper menggambar bentuk poligon bantalan karet dengan sudut membulat halus (tidak lancip)
@@ -2191,7 +2344,7 @@ function draw(){
       moving = true; inHand = false; firstHit = null; railBeforeEight = false; potted = []; scratch = false; waitingEndState = true; msg('');
       fbRemoteShotAnim = null;
     }
-  }else if(!moving&&!done&&cue.on){if(!dragCue)aimLine();stick();}
+  }else if(!moving&&!done&&cue.on){if(!dragCue&&!dragBall)aimLine();stick();}
 }
 var lastFrameT=performance.now();
 var stepAccum=0;
@@ -2229,6 +2382,7 @@ document.getElementById('btn-resync').addEventListener('click',function(){
       if(Array.isArray(data.initMatch.groups))groups=data.initMatch.groups.slice();
       if(typeof data.initMatch.turn==='number')turn=data.initMatch.turn;
       if(typeof data.initMatch.inHand==='boolean')inHand=data.initMatch.inHand;
+      isBreakShot=(typeof data.initMatch.isBreakShot==='boolean')?data.initMatch.isBreakShot:true;
       done=!!data.initMatch.done;
     }
     if(data&&data.lastEnd){
@@ -2241,6 +2395,7 @@ document.getElementById('btn-resync').addEventListener('click',function(){
         if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
         if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
         if(typeof data.lastEnd.inHand==='boolean')inHand=data.lastEnd.inHand;
+        isBreakShot=(typeof data.lastEnd.isBreakShot==='boolean')?data.lastEnd.isBreakShot:false;
         done=!!data.lastEnd.done;
         moving=false;waitingEndState=false;fbWaitEndSince=0;
         if(data.lastEnd.msg)msg(data.lastEnd.msg);
@@ -2266,6 +2421,7 @@ document.getElementById('reset').onclick=function(){
         turn:turn,
         groups:groups.slice(),
         inHand:inHand,
+        isBreakShot:isBreakShot,
         done:done,
         msg:'Match direset oleh P1. Giliran P1 menembak.'
       });
@@ -2369,6 +2525,7 @@ reset();fit();loop();
       if(Array.isArray(data.initMatch.groups))groups=data.initMatch.groups.slice();
       if(typeof data.initMatch.turn==='number')turn=data.initMatch.turn;
       if(typeof data.initMatch.inHand==='boolean')inHand=data.initMatch.inHand;
+      isBreakShot=(typeof data.initMatch.isBreakShot==='boolean')?data.initMatch.isBreakShot:true;
       done=!!data.initMatch.done;
       if(data.initMatch.msg)msg(data.initMatch.msg);
       hud();
@@ -2414,6 +2571,7 @@ reset();fit();loop();
         if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
         if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
         if(typeof data.lastEnd.inHand==='boolean')inHand=data.lastEnd.inHand;
+        isBreakShot=(typeof data.lastEnd.isBreakShot==='boolean')?data.lastEnd.isBreakShot:false;
         done=!!data.lastEnd.done;
         moving=false;waitingEndState=false;fbWaitEndSince=0;
         autoAimToNearestTarget();
