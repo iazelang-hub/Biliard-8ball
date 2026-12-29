@@ -61,7 +61,7 @@ canvas{display:block;touch-action:none}
 .t-empty{font-size:10px;color:var(--muted);text-align:center;line-height:1.25;padding:0 2px}
 
 #bsp{width:min(54vw,210px);height:min(54vw,210px);touch-action:none;cursor:pointer}
-#top-bar{display:flex;gap:10px;align-items:center;justify-content:flex-end;width:min(96vw,480px);min-height:34px;padding:2px 4px;box-sizing:border-box}
+#top-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;width:min(96vw,480px);min-height:34px;padding:2px 4px;box-sizing:border-box}
 .row{display:flex;gap:10px;align-items:center;justify-content:center;font-size:13px;color:var(--muted);min-height:32px;max-width:96vw;text-align:center}
 button{font:inherit;font-size:14px;background:var(--btn);color:var(--btn-ink);border:0;border-radius:999px;padding:7px 16px;cursor:pointer;white-space:nowrap}
 button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
@@ -3218,7 +3218,7 @@ function syncVoiceUI(){
     if(voiceOffBtn)voiceOffBtn.style.display='none';
     return;
   }
-  voiceBtn.style.display='';
+  voiceBtn.style.display='inline-flex';
   voiceBtn.classList.remove('voice-live','voice-muted','voice-ring');
   if(!voiceActive){
     if(voiceOffBtn)voiceOffBtn.style.display='none';
@@ -3226,7 +3226,7 @@ function syncVoiceUI(){
     else if(voiceRemoteRing){voiceBtn.textContent='Jawab Suara';voiceBtn.classList.add('voice-ring');}
     else{voiceBtn.textContent='Suara';}
   }else{
-    if(voiceOffBtn)voiceOffBtn.style.display='';
+    if(voiceOffBtn)voiceOffBtn.style.display='inline-flex';
     if(voiceMuted){voiceBtn.textContent='Mic Bisu';voiceBtn.classList.add('voice-muted');}
     else{voiceBtn.textContent='Mic Aktif';voiceBtn.classList.add('voice-live');}
   }
