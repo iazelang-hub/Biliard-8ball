@@ -112,13 +112,13 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
         <button id="lobby-start-btn" class="lobby-btn-start">Mulai</button>
       </div>
     </div>
-    <div id="lobby-modes-row" class="lobby-modes" style="display:none">
+    <div id="lobby-modes-row" class="lobby-modes" style="display:flex">
       <button id="lobby-local-btn" class="pill-btn">Mode Lokal</button>
       <button id="lobby-practice-btn" class="pill-btn">Latihan</button>
     </div>
     <div class="lobby-feed">
       <div>@IAZ bergabung dengan EightBall</div>
-      <div>Lobi siap &bull; Pilih Gabung untuk memunculkan Mulai &amp; Keluar</div>
+      <div>Lobi siap &bull; Pilih Gabung (Online), Mode Lokal, atau Latihan</div>
     </div>
   </div>
 </div>
@@ -1628,7 +1628,7 @@ function step(dtScale){
           if(rel>0){
             var firstCueHit=!firstHit&&(a===cue||c===cue);
             var pvx=cue.vx,pvy=cue.vy;
-            var imp=rel*(isBreakShot?0.87:0.99);
+            var imp=rel*(isBreakShot?0.94:0.99);
             a.vx-=imp*nx;a.vy-=imp*ny;
             c.vx+=imp*nx;c.vy+=imp*ny;
             if(colIt===0)tick(rel);
@@ -3080,7 +3080,7 @@ reset();fit();loop();
     if(!joinedLobby){
       joinBtn.style.display='';
       readyRow.style.display='none';
-      modesRow.style.display='none';
+      modesRow.style.display='flex';
       p1Slot.classList.remove('ready');
       statusEl.textContent=fbEnabled()
         ? 'Tekan Gabung untuk otomatis masuk P1 atau P2 (Room: '+fbRoomId+').'
@@ -3158,6 +3158,12 @@ reset();fit();loop();
   localBtn.addEventListener('click',function(){
     initAudio();
     lobbyUserOpened=false;
+    if(joinedLobby&&fbEnabled()&&netMode==='online'){
+      var slot=myRole===0?'p1':'p2';
+      fbReq('DELETE','/slots/'+slot).catch(function(){});
+      joinedLobby=false;
+      cleanupNet();
+    }
     document.getElementById('btn-local').click();
     lobbyEl.classList.add('hidden');
   });
@@ -3165,6 +3171,12 @@ reset();fit();loop();
   practiceBtn.addEventListener('click',function(){
     initAudio();
     lobbyUserOpened=false;
+    if(joinedLobby&&fbEnabled()&&netMode==='online'){
+      var slot=myRole===0?'p1':'p2';
+      fbReq('DELETE','/slots/'+slot).catch(function(){});
+      joinedLobby=false;
+      cleanupNet();
+    }
     document.getElementById('btn-practice').click();
     lobbyEl.classList.add('hidden');
   });
