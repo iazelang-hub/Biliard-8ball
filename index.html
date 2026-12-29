@@ -15,7 +15,7 @@ header span{padding-bottom:2px;border-bottom:2px solid transparent}
 header span.turn{color:var(--ink);border-bottom-color:#d9a441}
 #stage{display:flex;align-items:stretch;gap:6px}
 canvas{display:block;touch-action:none}
-#c{border-radius:26px;box-shadow:0 12px 34px rgba(0,0,0,.75)}
+#c{border-radius:34px;box-shadow:0 14px 38px rgba(0,0,0,.82)}
 #pw{width:34px;touch-action:none;margin-top:auto}
 
 #side{width:44px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:10px;color:var(--muted);padding:4px 0 2px;box-sizing:border-box}
@@ -172,7 +172,7 @@ button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
 </div>
 <script>
 (function(){
-var W=416,H=800,R=44,TW=W+2*R,TH=H+2*R,BR=12.5;
+var W=416,H=800,R=52,TW=W+2*R,TH=H+2*R,BR=13;
 // Radius visual bola & lubang diperbesar sedikit agar penuh dan padat seperti referensi, tanpa mengubah fisika (BR=12)
 var BR_VIS=BR;
 var COL=['#f2c230','#2663d8','#dc342b','#6d38a8','#f0781e','#1b9e56','#8e2b2b'];
@@ -180,7 +180,7 @@ var LBL={solid:'Polos',stripe:'Belang'};
 var cv=document.getElementById('c'),ctx=cv.getContext('2d'),spc=document.getElementById('sp'),sctx=spc.getContext('2d');
 var pw=document.getElementById('pw'),pwc=pw.getContext('2d'),msgEl=document.getElementById('msg'),vis=0,py0=0;
 var rackCv=document.getElementById('rack'),rctx=rackCv.getContext('2d');
-var rackBalls=[],rackH=48;
+var rackBalls=[],rackH=58;
 var pel=[document.getElementById('p0'),document.getElementById('p1')];
 var tbel=[document.getElementById('tb0'),document.getElementById('tb1')];
 
@@ -206,12 +206,12 @@ function getFeltPattern(){
 
 // Koordinat 6 lubang standar turnamen WPA (lubang pojok r:19/sr:15, lubang tengah r:16/sr:13)
 var pockets=[
-  {x:-5.2,y:-5.2,r:19,sr:12.2,corner:true},
-  {x:W+5.2,y:-5.2,r:19,sr:12.2,corner:true},
-  {x:-5.2,y:H+5.2,r:19,sr:12.2,corner:true},
-  {x:W+5.2,y:H+5.2,r:19,sr:12.2,corner:true},
-  {x:-22.5,y:H/2,r:16,sr:10.8,corner:false},
-  {x:W+22.5,y:H/2,r:16,sr:10.8,corner:false}
+  {x:-6,y:-6,r:22,sr:14.2,corner:true},
+  {x:W+6,y:-6,r:22,sr:14.2,corner:true},
+  {x:-6,y:H+6,r:22,sr:14.2,corner:true},
+  {x:W+6,y:H+6,r:22,sr:14.2,corner:true},
+  {x:-26,y:H/2,r:18.5,sr:12.5,corner:false},
+  {x:W+26,y:H/2,r:18.5,sr:12.5,corner:false}
 ];
 function nearestPocket(b){
   var bi=0,bd=1e9;
@@ -222,8 +222,8 @@ function nearestPocket(b){
 // Geometri bantalan karet (cushion) & corong miring (jaws) - fisika tetap
 var CW=16;
 var CD=0;
-var CM=30;
-var SM=25.5;
+var CM=35;
+var SM=26.5;
 var CT=1.02;
 var ST=0.34;
 var JX=(CD+CW)/CT;
@@ -439,80 +439,90 @@ function knobUp(){
   var w=pw.width,h=pw.height,c=pwc,k=w/34,pp=sliding?power:vis;
   c.clearRect(0,0,w,h);
 
-  // 1. Bingkai luar kotak gelap abu-abu dengan bevel halus ala referensi
-  var padX=2*k,padY=2*k,ow=w-padX*2,oh=h-padY*2,orad=6.5*k;
+  // 1. Bingkai luar tebal abu-abu gelap matte (ala referensi Timo)
+  var padX=1.5*k,padY=1.5*k,ow=w-padX*2,oh=h-padY*2,orad=7.5*k;
   var frameGrad=c.createLinearGradient(padX,0,padX+ow,0);
-  frameGrad.addColorStop(0,'#26292e');
-  frameGrad.addColorStop(0.22,'#3c4047');
-  frameGrad.addColorStop(0.78,'#353940');
-  frameGrad.addColorStop(1,'#1f2226');
+  frameGrad.addColorStop(0,'#32353d');
+  frameGrad.addColorStop(0.20,'#464a54');
+  frameGrad.addColorStop(0.80,'#3f434c');
+  frameGrad.addColorStop(1,'#292c33');
+
+  // 2. Ukuran slot dalam (lubang tengah benar-benar tembus/transparan dengan evenodd)
+  var wall=5.4*k;
+  var ix=padX+wall,iy=padY+wall,iw=ow-wall*2,ih=oh-wall*2,irad=3.8*k;
 
   c.save();
+  c.shadowColor='rgba(0,0,0,0.55)';
+  c.shadowBlur=4*k;
+  c.shadowOffsetY=1.5*k;
   c.fillStyle=frameGrad;
-  c.beginPath();c.roundRect(padX,padY,ow,oh,orad);c.fill();
-  c.strokeStyle='rgba(255,255,255,.14)';
-  c.lineWidth=1*k;
-  c.beginPath();c.roundRect(padX+0.5*k,padY+0.5*k,ow-1*k,oh-1*k,orad-0.5*k);c.stroke();
+  c.beginPath();
+  c.roundRect(padX,padY,ow,oh,orad);
+  c.roundRect(ix,iy,iw,ih,irad);
+  c.fill('evenodd');
   c.restore();
 
-  // 2. Slot dalam (recessed track) dengan gradien kuning -> oranye -> merah gelap dari atas ke bawah
-  var wall=5.2*k;
-  var ix=padX+wall,iy=padY+wall,iw=ow-wall*2,ih=oh-wall*2,irad=3.5*k;
+  c.strokeStyle='rgba(255,255,255,.14)';
+  c.lineWidth=0.9*k;
+  c.beginPath();c.roundRect(padX+0.5*k,padY+0.5*k,ow-1*k,oh-1*k,orad-0.5*k);c.stroke();
+  var sx=ix+iw*0.5;
+  var topRestY=iy+1.5*k;
+  var maxPull=ih*0.90;
+  var tipY=topRestY+pp*maxPull;
 
   c.save();
   c.beginPath();c.roundRect(ix,iy,iw,ih,irad);c.clip();
 
-  var meterGrad=c.createLinearGradient(0,iy,0,iy+ih);
-  meterGrad.addColorStop(0.00,'#e8d525');
-  meterGrad.addColorStop(0.26,'#d8b31e');
-  meterGrad.addColorStop(0.52,'#c77c16');
-  meterGrad.addColorStop(0.78,'#a33412');
-  meterGrad.addColorStop(1.00,'#5e1108');
-  c.fillStyle=meterGrad;
-  c.fillRect(ix,iy,iw,ih);
+  // Gradien warna kekuatan (kuning -> oranye -> merah) memenuhi SELURUH slot saat stik ditarik
+  if(pp>0.005){
+    c.save();
+    c.globalAlpha=Math.min(1,0.55+pp*0.45);
+    var meterGrad=c.createLinearGradient(0,iy,0,iy+ih);
+    meterGrad.addColorStop(0.00,'#f2df2c');
+    meterGrad.addColorStop(0.28,'#e5b81e');
+    meterGrad.addColorStop(0.55,'#e07b12');
+    meterGrad.addColorStop(0.80,'#cf3412');
+    meterGrad.addColorStop(1.00,'#a6160b');
+    c.fillStyle=meterGrad;
+    c.fillRect(ix,iy,iw,ih);
 
-  // Efek cekung/silinder vertikal (gelap di tepi kiri & kanan slot, terang di tengah)
-  var cylGrad=c.createLinearGradient(ix,0,ix+iw,0);
-  cylGrad.addColorStop(0.00,'rgba(0,0,0,.42)');
-  cylGrad.addColorStop(0.24,'rgba(255,255,255,.10)');
-  cylGrad.addColorStop(0.50,'rgba(255,255,255,.16)');
-  cylGrad.addColorStop(0.76,'rgba(255,255,255,.06)');
-  cylGrad.addColorStop(1.00,'rgba(0,0,0,.46)');
-  c.fillStyle=cylGrad;
-  c.fillRect(ix,iy,iw,ih);
+    // Efek cekung vertikal halus di atas warna kekuatan
+    var cylGrad=c.createLinearGradient(ix,0,ix+iw,0);
+    cylGrad.addColorStop(0.00,'rgba(0,0,0,.16)');
+    cylGrad.addColorStop(0.28,'rgba(255,255,255,.10)');
+    cylGrad.addColorStop(0.50,'rgba(255,255,255,.18)');
+    cylGrad.addColorStop(0.74,'rgba(255,255,255,.06)');
+    cylGrad.addColorStop(1.00,'rgba(0,0,0,.16)');
+    c.fillStyle=cylGrad;
+    c.fillRect(ix,iy,iw,ih);
+    c.restore();
+  }
 
-  // Bayangan tepi atas & bawah dalam slot
-  var topSh=c.createLinearGradient(0,iy,0,iy+10*k);
-  topSh.addColorStop(0,'rgba(0,0,0,.48)');
+  // Bayangan tipis saja di bibir paling atas slot
+  var topSh=c.createLinearGradient(0,iy,0,iy+6*k);
+  topSh.addColorStop(0,'rgba(0,0,0,.24)');
   topSh.addColorStop(1,'rgba(0,0,0,0)');
   c.fillStyle=topSh;
-  c.fillRect(ix,iy,iw,10*k);
+  c.fillRect(ix,iy,iw,6*k);
 
-  // 3. Garis skala pembagi horizontal (ticks) di dalam track
-  var marks=[0.05,0.25,0.50,0.75,0.95];
-  marks.forEach(function(m,idx){
-    var my2=iy+ih*m;
-    c.strokeStyle=idx===0?'rgba(30,22,10,.62)':'rgba(25,14,8,.48)';
-    c.lineWidth=(idx===0?1.35:1.15)*k;
-    c.beginPath();c.moveTo(ix,my2);c.lineTo(ix+iw,my2);c.stroke();
-
-    c.strokeStyle='rgba(255,245,200,.16)';
-    c.lineWidth=0.8*k;
-    c.beginPath();c.moveTo(ix,my2+1.1*k);c.lineTo(ix+iw,my2+1.1*k);c.stroke();
-  });
+  // 3. Garis skala pembagi horizontal ikut muncul penuh di dalam warna saat stik ditarik
+  if(pp>0.005){
+    var marks=[0.05,0.25,0.50,0.75,0.95];
+    marks.forEach(function(m,idx){
+      var my2=iy+ih*m;
+      c.strokeStyle=idx===0?'rgba(30,22,10,.52)':'rgba(25,14,8,.38)';
+      c.lineWidth=(idx===0?1.3:1.1)*k;
+      c.beginPath();c.moveTo(ix,my2);c.lineTo(ix+iw,my2);c.stroke();
+      c.strokeStyle='rgba(255,245,200,.16)';
+      c.lineWidth=0.8*k;
+      c.beginPath();c.moveTo(ix,my2+1.1*k);c.lineTo(ix+iw,my2+1.1*k);c.stroke();
+    });
+  }
 
   // 4. Stik Biliar (Cue Stick) di tengah slot yang ditarik ke bawah sesuai power
-  var sx=ix+iw*0.5;
-  var topRestY=iy+ih*0.07;
-  var maxPull=ih*0.85;
-  var tipY=topRestY+pp*maxPull;
   var stickW=Math.min(iw*0.44,8.2*k);
 
   c.save();
-  c.shadowColor='rgba(0,0,0,.52)';
-  c.shadowBlur=4*k;
-  c.shadowOffsetX=1.5*k;
-  c.shadowOffsetY=2*k;
 
   // Tip biru membulat di ujung atas stik
   var tipH=4.4*k;
@@ -842,11 +852,11 @@ function syncRackFromBalls(){
   rackBalls=keep;
 }
 function rackGeom(){
-  var br=11.5;
-  var xL=48,xR=TW-54,yBot=29,rTurn=18;
+  var br=14.0;
+  var xL=34,xR=TW-26,yBot=34,rTurn=20;
   var p0={x:xL,y:0};
   var p1={x:xL,y:yBot-rTurn};
-  return {br:br,xL:xL,xR:xR,yBot:yBot,rTurn:rTurn,d:br*2+1.2};
+  return {br:br,xL:xL,xR:xR,yBot:yBot,rTurn:rTurn,d:br*2+1.4};
 }
 function rackEndX(idx){
   var g=rackGeom();
@@ -861,47 +871,91 @@ function updateAndDrawRack(){
   var c=rctx,g=rackGeom();
   c.clearRect(0,0,TW,rackH);
 
-  // Jalur L-shaped kawat metalik (ball return tray) ala referensi
-  function drawRailPath(off,lw,col){
-    c.save();
-    c.strokeStyle=col;
-    c.lineWidth=lw;
-    c.lineCap='round';
-    c.lineJoin='round';
-    c.beginPath();
-    c.moveTo(g.xL+off,-2);
-    c.lineTo(g.xL+off,g.yBot-g.rTurn-off*0.2);
-    c.quadraticCurveTo(g.xL+off,g.yBot+off,g.xL+g.rTurn+Math.max(0,off*0.3),g.yBot+off);
-    c.lineTo(g.xR-g.br+4,g.yBot+off);
-    c.arc(g.xR-g.br-1,g.yBot,Math.max(4,g.br+2.5+off),-Math.PI*0.35,Math.PI*0.35);
-    c.stroke();
-    c.restore();
-  }
+  var trayTop=g.yBot-g.br-5;
+  var trayH=g.br*2+10;
+  var trayL=g.xL-g.br-5;
+  var trayR=g.xR+4;
+  var trayW=trayR-trayL;
+  var chuteW=g.br*2+10;
+  var chuteL=g.xL-chuteW/2;
 
-  // Bayangan lembut di bawah keranjang
+  // 1. Bayangan lembut jatuh di bawah baki/keranjang bola
   c.save();
-  c.shadowColor='rgba(0,0,0,0.65)';
-  c.shadowBlur=8;
-  c.shadowOffsetY=3;
-  drawRailPath(0,g.br*2+7,'rgba(12,13,16,0.92)');
+  c.shadowColor='rgba(0,0,0,0.72)';
+  c.shadowBlur=10;
+  c.shadowOffsetY=4;
+  c.fillStyle='#14171c';
+  c.beginPath();c.roundRect(trayL,trayTop,trayW,trayH,16);c.fill();
+  c.beginPath();c.roundRect(chuteL,-4,chuteW,trayTop+20,[0,0,10,10]);c.fill();
   c.restore();
 
-  // Palang/sekat tipis di belakang agar terlihat seperti keranjang kawat
-  c.save();
-  c.strokeStyle='rgba(255,255,255,0.12)';
-  c.lineWidth=1.8;
-  for(var sx=g.xL+34;sx<g.xR-16;sx+=22){
-    c.beginPath();c.moveTo(sx,g.yBot-g.br-1);c.lineTo(sx,g.yBot+g.br+1);c.stroke();
-  }
-  c.restore();
+  // 2. Rangka luar baki metalik gelap (brushed gunmetal housing)
+  var bodyG=c.createLinearGradient(0,trayTop,0,trayTop+trayH);
+  bodyG.addColorStop(0,'#2c323b');
+  bodyG.addColorStop(0.18,'#1b1f26');
+  bodyG.addColorStop(0.82,'#14171c');
+  bodyG.addColorStop(1,'#0b0d10');
+  c.fillStyle=bodyG;
+  c.beginPath();c.roundRect(trayL,trayTop,trayW,trayH,16);c.fill();
 
-  // Batang kawat metalik belakang (dalam)
-  drawRailPath(-g.br-1.5,2.4,'#5a6069');
-  drawRailPath(-g.br+2.5,1.6,'#3d424a');
-  drawRailPath(g.br-2.5,1.6,'#3d424a');
-  drawRailPath(g.br+1.5,2.6,'#78808c');
+  // Leher saluran turun dari meja ke baki bola (entry chute collar)
+  var chuteG=c.createLinearGradient(chuteL,0,chuteL+chuteW,0);
+  chuteG.addColorStop(0,'#171b21');
+  chuteG.addColorStop(0.28,'#2e343e');
+  chuteG.addColorStop(0.72,'#242932');
+  chuteG.addColorStop(1,'#101317');
+  c.fillStyle=chuteG;
+  c.fillRect(chuteL,-2,chuteW,trayTop+14);
 
-  // Update posisi bola yang masuk keranjang (jatuh vertikal -> belok -> menggelinding ke kanan)
+  // Pelat sambungan krom di bibir atas saluran turun
+  var collarG=c.createLinearGradient(chuteL-4,0,chuteL+chuteW+4,0);
+  collarG.addColorStop(0,'#464c56');
+  collarG.addColorStop(0.35,'#c7ced7');
+  collarG.addColorStop(0.65,'#8d96a3');
+  collarG.addColorStop(1,'#3a4048');
+  c.fillStyle=collarG;
+  c.beginPath();c.roundRect(chuteL-3,-1,chuteW+6,6,[0,0,4,4]);c.fill();
+
+  // 3. Bagian dalam cekungan baki (felt gelap + alas kayu tipis bernuansa hangat)
+  var inL=trayL+4,inT=trayTop+4,inW=trayW-8,inH=trayH-8;
+  var wellG=c.createLinearGradient(0,inT,0,inT+inH);
+  wellG.addColorStop(0,'#090c11');
+  wellG.addColorStop(0.25,'#111b26');
+  wellG.addColorStop(0.7,'#0e1720');
+  wellG.addColorStop(1,'#05070a');
+  c.fillStyle=wellG;
+  c.beginPath();c.roundRect(inL,inT,inW,inH,12);c.fill();
+
+  // Alur saluran turun bagian dalam
+  var inChuteG=c.createLinearGradient(g.xL-g.br-1,0,g.xL+g.br+1,0);
+  inChuteG.addColorStop(0,'#05070a');
+  inChuteG.addColorStop(0.5,'#182029');
+  inChuteG.addColorStop(1,'#05070a');
+  c.fillStyle=inChuteG;
+  c.fillRect(g.xL-g.br-1,4,g.br*2+2,inT+10);
+
+  // Rel alas gelap tempat bola menggelinding
+  c.strokeStyle='rgba(255,255,255,0.06)';
+  c.lineWidth=1;
+  c.beginPath();c.moveTo(inL+12,g.yBot+g.br-1);c.lineTo(inL+inW-12,g.yBot+g.br-1);c.stroke();
+
+  // Bumper karet penahan bola di ujung kanan
+  var stopX=inL+inW-6;
+  var stopG=c.createLinearGradient(stopX,0,stopX+6,0);
+  stopG.addColorStop(0,'#3a404a');
+  stopG.addColorStop(0.5,'#191c22');
+  stopG.addColorStop(1,'#0a0b0e');
+  c.fillStyle=stopG;
+  c.beginPath();c.roundRect(stopX,inT+3,6,inH-6,[2,6,6,2]);c.fill();
+
+  // Bayangan dalam di sepanjang bibir atas cekungan
+  var topSh=c.createLinearGradient(0,inT,0,inT+10);
+  topSh.addColorStop(0,'rgba(0,0,0,0.75)');
+  topSh.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle=topSh;
+  c.beginPath();c.roundRect(inL,inT,inW,10,[12,12,0,0]);c.fill();
+
+  // 4. Update posisi bola yang masuk keranjang (jatuh vertikal -> belok -> menggelinding ke kanan)
   var sp=6.2;
   for(var i=0;i<rackBalls.length;i++){
     var rb=rackBalls[i];
@@ -909,15 +963,12 @@ function updateAndDrawRack(){
     if(rb.settled){
       rb.x=tx;rb.y=g.yBot;continue;
     }
-    var horizLen=Math.max(10,tx-g.xL);
-    var arcLen=g.rTurn*1.3;
     var vertLen=g.yBot-g.rTurn;
     if(rb.y<vertLen){
       rb.y=Math.min(vertLen,rb.y+sp*0.75);
       rb.x=g.xL;
       rb.ang+=0.18;
     }else if(rb.x<g.xL+g.rTurn){
-      var prog=(rb.x-g.xL)/g.rTurn;
       rb.x=Math.min(g.xL+g.rTurn,rb.x+sp*0.72);
       var p2=(rb.x-g.xL)/g.rTurn;
       rb.y=vertLen+(g.yBot-vertLen)*Math.sin(p2*Math.PI*0.5);
@@ -934,9 +985,18 @@ function updateAndDrawRack(){
     }
   }
 
-  // Gambar bola di dalam keranjang dengan efek berputar
+  // 5. Gambar bola di dalam keranjang dengan bayangan kontak + efek berputar
+  c.save();
+  c.beginPath();
+  c.roundRect(inL,inT,inW-5,inH,12);
+  c.rect(g.xL-g.br-1,0,g.br*2+2,inT+14);
+  c.clip();
+
   for(var i=0;i<rackBalls.length;i++){
     var rb=rackBalls[i];
+    // Bayangan elips lembut tepat di bawah bola
+    c.fillStyle='rgba(0,0,0,0.58)';
+    c.beginPath();c.ellipse(rb.x+1,rb.y+g.br-1.2,g.br*0.86,3.2,0,0,Math.PI*2);c.fill();
     var srcCv=getMiniBallCanvas(rb.n);
     var d=g.br*2;
     c.save();
@@ -945,12 +1005,35 @@ function updateAndDrawRack(){
     c.drawImage(srcCv,-g.br,-g.br,d,d);
     c.restore();
   }
+  c.restore();
 
-  // Batang kawat metalik depan (outer rim) mengilap agar bola terlihat di dalam keranjang
-  drawRailPath(g.br+2.4,2.8,'#9ea6b2');
-  drawRailPath(g.br+2.0,1.0,'rgba(255,255,255,0.55)');
-  drawRailPath(-g.br-2.2,2.2,'#88909c');
-  drawRailPath(-g.br-2.4,0.9,'rgba(255,255,255,0.35)');
+  // 6. Bibir depan baki (bevel krom tipis + kilap halus di bagian atas & bawah)
+  c.strokeStyle='rgba(190,202,218,0.34)';
+  c.lineWidth=1.4;
+  c.beginPath();c.roundRect(trayL+0.7,trayTop+0.7,trayW-1.4,trayH-1.4,15.5);c.stroke();
+
+  // Dua kawat penahan krom tipis mengilap di tepi depan atas & bawah
+  var wireG=c.createLinearGradient(0,trayTop+2,0,trayTop+5);
+  wireG.addColorStop(0,'rgba(240,246,255,0.55)');
+  wireG.addColorStop(1,'rgba(90,98,110,0.35)');
+  c.strokeStyle=wireG;
+  c.lineWidth=1.6;
+  c.beginPath();c.moveTo(inL+g.br*2+6,trayTop+2.6);c.lineTo(trayR-14,trayTop+2.6);c.stroke();
+
+  var wireBG=c.createLinearGradient(0,trayTop+trayH-4.5,0,trayTop+trayH-1.5);
+  wireBG.addColorStop(0,'rgba(235,242,250,0.48)');
+  wireBG.addColorStop(1,'rgba(80,88,98,0.35)');
+  c.strokeStyle=wireBG;
+  c.lineWidth=1.8;
+  c.beginPath();c.moveTo(inL+12,trayTop+trayH-2.6);c.lineTo(trayR-14,trayTop+trayH-2.6);c.stroke();
+
+  // Sekrup/rivet kecil metalik di sudut kiri & kanan depan baki
+  [[trayL+10,trayTop+trayH/2],[trayR-9,trayTop+trayH/2]].forEach(function(pt){
+    c.fillStyle='#5c6470';
+    c.beginPath();c.arc(pt[0],pt[1],2,0,Math.PI*2);c.fill();
+    c.fillStyle='rgba(255,255,255,0.45)';
+    c.beginPath();c.arc(pt[0]-0.5,pt[1]-0.5,0.8,0,Math.PI*2);c.fill();
+  });
 }
 
 function reset(fromHostSync){
@@ -1114,16 +1197,80 @@ aw.addEventListener('pointerdown',function(e){if(!canAct())return;aw.setPointerC
 aw.addEventListener('pointermove',function(e){if(wDrag){var dy=e.clientY-wx,dt=Math.max(4,e.timeStamp-wt);wv=wv*0.6+Math.abs(dy)/dt*0.4;ang+=dy*0.0004*(1+Math.min(8,wv*6));wpos+=dy;wx=e.clientY;wt=e.timeStamp;}});
 aw.addEventListener('pointerup',function(){wDrag=false;});
 function drawWheel(){
-  var w2=aw.width,h2=aw.height,c=awc,k=w2/34,sp=7*k,g=c.createLinearGradient(0,0,w2,0);c.clearRect(0,0,w2,h2);
-  g.addColorStop(0,'#0c0c0f');g.addColorStop(.5,'#40404a');g.addColorStop(1,'#0c0c0f');
-  c.save();c.beginPath();c.roundRect(0,0,w2,h2,w2/2);c.clip();
-  c.fillStyle=g;c.fillRect(0,0,w2,h2);
+  var w2=aw.width,h2=aw.height,c=awc,k=w2/34;
+  c.clearRect(0,0,w2,h2);
+
+  // 1. Bingkai luar tebal abu-abu gelap matte (serasi dengan panel kekuatan)
+  var padX=1.5*k,padY=1.5*k,ow=w2-padX*2,oh=h2-padY*2,orad=7.5*k;
+  var frameGrad=c.createLinearGradient(padX,0,padX+ow,0);
+  frameGrad.addColorStop(0,'#32353d');
+  frameGrad.addColorStop(0.20,'#464a54');
+  frameGrad.addColorStop(0.80,'#3f434c');
+  frameGrad.addColorStop(1,'#292c33');
+
+  c.save();
+  c.shadowColor='rgba(0,0,0,0.55)';
+  c.shadowBlur=4*k;
+  c.shadowOffsetY=1.5*k;
+  c.fillStyle=frameGrad;
+  c.beginPath();c.roundRect(padX,padY,ow,oh,orad);c.fill();
+  c.restore();
+
+  c.strokeStyle='rgba(255,255,255,.14)';
+  c.lineWidth=0.9*k;
+  c.beginPath();c.roundRect(padX+0.5*k,padY+0.5*k,ow-1*k,oh-1*k,orad-0.5*k);c.stroke();
+
+  // 2. Slot dalam hitam cekung
+  var wall=5.4*k;
+  var ix=padX+wall,iy=padY+wall,iw=ow-wall*2,ih=oh-wall*2,irad=3.8*k;
+  c.save();
+  c.beginPath();c.roundRect(ix,iy,iw,ih,irad);c.clip();
+
+  c.fillStyle='#050608';
+  c.fillRect(ix,iy,iw,ih);
+
+  // Roda silinder metalik abu-abu di dalam slot
+  var wheelPad=1.4*k;
+  var wx=ix+wheelPad,ww=iw-wheelPad*2;
+  var wg=c.createLinearGradient(wx,0,wx+ww,0);
+  wg.addColorStop(0.00,'#121317');
+  wg.addColorStop(0.22,'#5e636d');
+  wg.addColorStop(0.50,'#7e848f');
+  wg.addColorStop(0.78,'#5e636d');
+  wg.addColorStop(1.00,'#121317');
+  c.fillStyle=wg;
+  c.beginPath();c.roundRect(wx,iy+wheelPad,ww,ih-wheelPad*2,2.4*k);c.fill();
+
+  // Garis skala putaran horizontal (tiap garis ke-5 lebih lebar)
+  var sp=7.5*k;
+  var baseIdx=Math.floor((wpos*k)/sp);
   var off=((wpos*k)%sp+sp)%sp;
-  c.strokeStyle='rgba(255,255,255,.32)';c.lineWidth=1.6*k;
-  for(var y=off-sp;y<h2;y+=sp){c.beginPath();c.moveTo(w2*.18,y);c.lineTo(w2*.82,y);c.stroke();}
-  var v=c.createLinearGradient(0,0,0,h2);
-  v.addColorStop(0,'rgba(0,0,0,.65)');v.addColorStop(.28,'rgba(0,0,0,0)');v.addColorStop(.72,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.65)');
-  c.fillStyle=v;c.fillRect(0,0,w2,h2);c.restore();
+  c.lineCap='round';
+  for(var idx=-1;idx<=Math.ceil(ih/sp)+1;idx++){
+    var y=iy+off+idx*sp;
+    var major=((idx-baseIdx)%5+5)%5===0;
+    var halfW=major?ww*0.36:ww*0.21;
+    c.strokeStyle=major?'rgba(235,238,244,.52)':'rgba(220,225,232,.36)';
+    c.lineWidth=(major?1.7:1.4)*k;
+    c.beginPath();c.moveTo(wx+ww/2-halfW,y);c.lineTo(wx+ww/2+halfW,y);c.stroke();
+  }
+
+  // Vignette bayangan atas & bawah untuk efek roda melengkung 3D
+  var v=c.createLinearGradient(0,iy,0,iy+ih);
+  v.addColorStop(0,'rgba(0,0,0,.78)');
+  v.addColorStop(0.24,'rgba(0,0,0,.18)');
+  v.addColorStop(0.50,'rgba(0,0,0,0)');
+  v.addColorStop(0.76,'rgba(0,0,0,.18)');
+  v.addColorStop(1,'rgba(0,0,0,.78)');
+  c.fillStyle=v;
+  c.fillRect(ix,iy,iw,ih);
+
+  c.restore();
+
+  // Garis tepi gelap tajam di batas slot dalam
+  c.strokeStyle='rgba(0,0,0,.75)';
+  c.lineWidth=1*k;
+  c.beginPath();c.roundRect(ix,iy,iw,ih,irad);c.stroke();
 }
 function spinOn(c,S){
   c.clearRect(0,0,S,S);var h=S/2,r=h-4;
@@ -1185,7 +1332,7 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
     }else{
       var slowT=1-Math.min(1,spdIn/26);
       slowT=slowT*slowT*(3-2*slowT);
-      var railRatio=(b.railBounced||0)===0?(1.00+0.14*slowT):1.48;
+      var railRatio=(b.railBounced||0)===0?(1.00+0.14*slowT):(1.48+0.14*slowT);
       var vtNew=vt*railRatio;
       var vnNew=-vn;
       var outLen=Math.hypot(vtNew,vnNew)||1;
@@ -1316,7 +1463,7 @@ function traceArc(x0,y0,a0,k,jp){
 
 function smoothstep(e0,e1,x){var t=Math.max(0,Math.min(1,(x-e0)/(e1-e0)));return t*t*(3-2*t);}
 function cueSpinKick(w){
-  return w*0.26;
+  return w*0.15;
 }
 function cueFriction(v,w,dt){
   var A=SPIN_ACC*dt,u=v-w;
@@ -1329,8 +1476,8 @@ function cueFriction(v,w,dt){
 function launchSpin(hSp){
   var sy=cue.spy||0;
   // Kalibrasi halus agar follow & draw terasa natural, tidak berlebihan
-  cue.w=-sy*1.35*hSp;
-  cue.followBoost=-sy*Math.min(0.28,Math.abs(sy)*0.22+0.06);
+  cue.w=-sy*1.05*hSp;
+  cue.followBoost=-sy*Math.min(0.16,Math.abs(sy)*0.13+0.03);
   // Simpan sumbu putar awal agar tidak loncat/berbalik saat memantul atau mundur (draw)
   var dx=cue.dx||0,dy=cue.dy||-1,dl=Math.hypot(dx,dy)||1;
   cue.wx=-dy/dl;cue.wy=dx/dl;
@@ -1342,7 +1489,7 @@ function flightSpin(sy,v0,dist,sv){
   }
   return {w:w,v:Math.max(v,0)};
 }
-var BALL_MU=0.52;
+var BALL_MU=0.06;
 var SIDE_SPIN_RATE=0.72;
 function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function sideThrow(spx,vP,rel){
@@ -1354,17 +1501,17 @@ function sideThrow(spx,vP,rel){
 function applySideSpin(a,c,nx,ny,rel,pvx,pvy,isFirstHit){
   if(a!==cue&&c!==cue)return;
   var spx=cue.spx||0;
-  if(Math.abs(spx)<0.001)return;
+  if(Math.abs(spx)<0.06)return;
   var tx=ny,ty=-nx;
   var normalImpulse=Math.max(0,rel)*0.90;
   var omega=-spx*SIDE_SPIN_RATE;
   var relativeT=(a.vx-c.vx)*tx+(a.vy-c.vy)*ty-omega*BR;
-  var jt=clamp(relativeT/2.2,-BALL_MU*1.35*normalImpulse,BALL_MU*1.35*normalImpulse);
+  var jt=clamp(relativeT/2.2,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
   a.vx-=jt*tx;a.vy-=jt*ty;
   c.vx+=jt*tx;c.vy+=jt*ty;
-  // Dorongan throw/defleksi pada cue ball + sedikit transfer spin ke bola target agar efek terasa
+  // Dorongan throw/defleksi ringan pada cue ball agar tetap terasa natural tanpa merusak bidikan
   var cueSign=(a===cue)?-1:1;
-  var throwKick=spx*normalImpulse*0.58;
+  var throwKick=spx*normalImpulse*0.12;
   var preSpd=Math.hypot(cue.vx,cue.vy);
   cue.vx+=cueSign*throwKick*tx;
   cue.vy+=cueSign*throwKick*ty;
@@ -1389,13 +1536,13 @@ function applyCueSpin(pvx,pvy){
   var kick=cueSpinKick(cue.w||0);
   // Batas ringan agar draw/follow tetap terasa tapi tidak "terbang" atau melesat terlalu jauh
   if(sy>0.18){
-    var minDraw=-Math.min(vP*0.42, sy*Math.max(0.8, vP*0.18));
+    var minDraw=-Math.min(vP*0.24, sy*Math.max(0.45, vP*0.10));
     if(kick>minDraw)kick=minDraw;
   }else if(sy<-0.18){
-    var minFollow=Math.min(vP*0.26, (-sy)*Math.max(0.5, vP*0.12));
+    var minFollow=Math.min(vP*0.15, (-sy)*Math.max(0.30, vP*0.07));
     if(kick<minFollow)kick=minFollow;
   }
-  var cap=vP*0.48;
+  var cap=vP*0.28;
   if(kick>cap)kick=cap;
   if(kick<-cap)kick=-cap;
   if(Math.abs(kick)<0.08)return;
@@ -2133,53 +2280,113 @@ function renderTableBG(){
   ctx.setTransform(cv.width/TW,0,0,cv.height/TH,0,0);
   ctx.clearRect(0,0,TW,TH);
 
-  // 1. Bingkai Hitam-Abu Metalik Modern ala Referensi Kedua
+  // 1. Bingkai Luar Melengkung Halus (Rounded Bullnose Rail ala Timo)
+  var frameR=46;
+  var rimW=R-CW;
+  ctx.save();
+  ctx.beginPath();ctx.roundRect(0,0,TW,TH,frameR);ctx.fillStyle='#0d0f12';ctx.fill();
+  ctx.clip();
+
+  // Dasar gradasi melengkung sisi luar ke dalam (efek profil kayu bulat 3D)
   var frameGrad=ctx.createLinearGradient(0,0,TW,0);
-  frameGrad.addColorStop(0,'#131518');
-  frameGrad.addColorStop(0.12,'#262a30');
-  frameGrad.addColorStop(0.5,'#191c20');
-  frameGrad.addColorStop(0.88,'#262a30');
-  frameGrad.addColorStop(1,'#111316');
+  frameGrad.addColorStop(0,'#0f1216');
+  frameGrad.addColorStop(0.035,'#353b44');
+  frameGrad.addColorStop(0.075,'#23272e');
+  frameGrad.addColorStop(0.5,'#191c21');
+  frameGrad.addColorStop(0.925,'#23272e');
+  frameGrad.addColorStop(0.965,'#353b44');
+  frameGrad.addColorStop(1,'#0d0f12');
   ctx.fillStyle=frameGrad;
-  ctx.beginPath();ctx.roundRect(0,0,TW,TH,28);ctx.fill();
+  ctx.fillRect(0,0,TW,TH);
 
-  // Bevel highlight tepi luar bingkai
-  ctx.strokeStyle='rgba(255,255,255,.16)';ctx.lineWidth=1.5;
-  ctx.beginPath();ctx.roundRect(1,1,TW-2,TH-2,27);ctx.stroke();
+  // Shading lengkung atas & bawah agar semua tepi bingkai terasa membulat
+  var topBevel=ctx.createLinearGradient(0,0,0,rimW+8);
+  topBevel.addColorStop(0,'rgba(5,6,8,0.85)');
+  topBevel.addColorStop(0.28,'rgba(255,255,255,0.16)');
+  topBevel.addColorStop(0.62,'rgba(255,255,255,0.03)');
+  topBevel.addColorStop(1,'rgba(0,0,0,0.45)');
+  ctx.fillStyle=topBevel;
+  ctx.fillRect(0,0,TW,rimW+8);
 
-  // 2. Pelindung Sudut & Tengah Metalik Perak/Krom (Corner & Side Castings)
-  var csz=52;
+  var botBevel=ctx.createLinearGradient(0,TH,0,TH-rimW-8);
+  botBevel.addColorStop(0,'rgba(4,5,7,0.9)');
+  botBevel.addColorStop(0.28,'rgba(255,255,255,0.14)');
+  botBevel.addColorStop(0.62,'rgba(255,255,255,0.02)');
+  botBevel.addColorStop(1,'rgba(0,0,0,0.48)');
+  ctx.fillStyle=botBevel;
+  ctx.fillRect(0,TH-rimW-8,TW,rimW+8);
+
+  // Garis kilap halus di punggung bingkai melengkung (bullnose highlight)
+  ctx.strokeStyle='rgba(255,255,255,0.16)';
+  ctx.lineWidth=3.2;
+  ctx.beginPath();ctx.roundRect(7,7,TW-14,TH-14,frameR-6);ctx.stroke();
+
+  ctx.strokeStyle='rgba(255,255,255,0.22)';
+  ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.roundRect(2,2,TW-4,TH-4,frameR-2);ctx.stroke();
+
+  ctx.strokeStyle='rgba(0,0,0,0.65)';
+  ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(1,1,TW-2,TH-2,frameR-1);ctx.stroke();
+  ctx.restore();
+
+  // 2. Pelindung Sudut & Tengah Metalik Perak/Krom (Corner & Side Castings Membulat)
+  var csz=96;
   function metalGrad(x0,y0,x1,y1){
     var mg=ctx.createLinearGradient(x0,y0,x1,y1);
-    mg.addColorStop(0,'#767d87');
-    mg.addColorStop(0.35,'#d4dae2');
-    mg.addColorStop(0.65,'#9ea6b2');
-    mg.addColorStop(1,'#525862');
+    mg.addColorStop(0,'#5d646f');
+    mg.addColorStop(0.3,'#dde3ea');
+    mg.addColorStop(0.58,'#a3abb7');
+    mg.addColorStop(1,'#494f59');
     return mg;
   }
+  ctx.save();
+  ctx.beginPath();ctx.roundRect(0,0,TW,TH,frameR);ctx.clip();
+
   // Kiri Atas
   ctx.fillStyle=metalGrad(0,0,csz,csz);
-  ctx.beginPath();ctx.moveTo(0,csz);ctx.lineTo(0,28);ctx.quadraticCurveTo(0,0,28,0);ctx.lineTo(csz,0);ctx.lineTo(csz,R-CW);ctx.lineTo(R-CW,R-CW);ctx.lineTo(R-CW,csz);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(0,csz);ctx.lineTo(0,frameR);ctx.quadraticCurveTo(0,0,frameR,0);ctx.lineTo(csz,0);ctx.lineTo(csz,rimW);ctx.lineTo(rimW,rimW);ctx.lineTo(rimW,csz);ctx.closePath();ctx.fill();
   // Kanan Atas
   ctx.fillStyle=metalGrad(TW,0,TW-csz,csz);
-  ctx.beginPath();ctx.moveTo(TW-csz,0);ctx.lineTo(TW-28,0);ctx.quadraticCurveTo(TW,0,TW,28);ctx.lineTo(TW,csz);ctx.lineTo(TW-(R-CW),csz);ctx.lineTo(TW-(R-CW),R-CW);ctx.lineTo(TW-csz,R-CW);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(TW-csz,0);ctx.lineTo(TW-frameR,0);ctx.quadraticCurveTo(TW,0,TW,frameR);ctx.lineTo(TW,csz);ctx.lineTo(TW-rimW,csz);ctx.lineTo(TW-rimW,rimW);ctx.lineTo(TW-csz,rimW);ctx.closePath();ctx.fill();
   // Kiri Bawah
   ctx.fillStyle=metalGrad(0,TH,csz,TH-csz);
-  ctx.beginPath();ctx.moveTo(0,TH-csz);ctx.lineTo(0,TH-28);ctx.quadraticCurveTo(0,TH,28,TH);ctx.lineTo(csz,TH);ctx.lineTo(csz,TH-(R-CW));ctx.lineTo(R-CW,TH-(R-CW));ctx.lineTo(R-CW,TH-csz);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(0,TH-csz);ctx.lineTo(0,TH-frameR);ctx.quadraticCurveTo(0,TH,frameR,TH);ctx.lineTo(csz,TH);ctx.lineTo(csz,TH-rimW);ctx.lineTo(rimW,TH-rimW);ctx.lineTo(rimW,TH-csz);ctx.closePath();ctx.fill();
   // Kanan Bawah
   ctx.fillStyle=metalGrad(TW,TH,TW-csz,TH-csz);
-  ctx.beginPath();ctx.moveTo(TW-csz,TH);ctx.lineTo(TW-28,TH);ctx.quadraticCurveTo(TW,TH,TW,TH-28);ctx.lineTo(TW,TH-csz);ctx.lineTo(TW-(R-CW),TH-csz);ctx.lineTo(TW-(R-CW),TH-(R-CW));ctx.lineTo(TW-csz,TH-(R-CW));ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(TW-csz,TH);ctx.lineTo(TW-frameR,TH);ctx.quadraticCurveTo(TW,TH,TW,TH-frameR);ctx.lineTo(TW,TH-csz);ctx.lineTo(TW-rimW,TH-csz);ctx.lineTo(TW-rimW,TH-rimW);ctx.lineTo(TW-csz,TH-rimW);ctx.closePath();ctx.fill();
 
-  // Pelat Metalik Lubang Tengah (melengkung halus di sisi luar)
-  var sidePlateH=68;
+  // Pelat Metalik Lubang Tengah (melengkung lembut di tepi luar)
+  var sidePlateH=84;
   ctx.fillStyle=metalGrad(0,R+my-sidePlateH/2,0,R+my+sidePlateH/2);
-  ctx.beginPath();ctx.roundRect(1.5,R+my-sidePlateH/2,R-CW-1.5,sidePlateH,[4,0,0,4]);ctx.fill();
-  ctx.beginPath();ctx.roundRect(TW-(R-CW),R+my-sidePlateH/2,R-CW-1.5,sidePlateH,[0,4,4,0]);ctx.fill();
+  ctx.beginPath();ctx.roundRect(1,R+my-sidePlateH/2,rimW-1,sidePlateH,[14,0,0,14]);ctx.fill();
+  ctx.beginPath();ctx.roundRect(TW-rimW,R+my-sidePlateH/2,rimW-1,sidePlateH,[0,14,14,0]);ctx.fill();
+
+  // Garis nat gelap pemisah pelat sudut krom & bingkai kayu
+  ctx.strokeStyle='rgba(10,12,15,.78)';ctx.lineWidth=1.5;
+  ctx.beginPath();
+  ctx.moveTo(csz,0);ctx.lineTo(csz,rimW);
+  ctx.moveTo(0,csz);ctx.lineTo(rimW,csz);
+  ctx.moveTo(TW-csz,0);ctx.lineTo(TW-csz,rimW);
+  ctx.moveTo(TW,csz);ctx.lineTo(TW-rimW,csz);
+  ctx.moveTo(csz,TH);ctx.lineTo(csz,TH-rimW);
+  ctx.moveTo(0,TH-csz);ctx.lineTo(rimW,TH-csz);
+  ctx.moveTo(TW-csz,TH);ctx.lineTo(TW-csz,TH-rimW);
+  ctx.moveTo(TW,TH-csz);ctx.lineTo(TW-rimW,TH-csz);
+  ctx.stroke();
+
+  // Highlight lengkung di pelat sudut krom
+  ctx.strokeStyle='rgba(255,255,255,0.42)';ctx.lineWidth=1.8;
+  ctx.beginPath();ctx.arc(frameR,frameR,frameR-6,Math.PI,Math.PI*1.5);ctx.stroke();
+  ctx.beginPath();ctx.arc(TW-frameR,frameR,frameR-6,Math.PI*1.5,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.arc(frameR,TH-frameR,frameR-6,Math.PI*0.5,Math.PI);ctx.stroke();
+  ctx.beginPath();ctx.arc(TW-frameR,TH-frameR,frameR-6,0,Math.PI*0.5);ctx.stroke();
 
   // Garis nat gelap pemisah pelat logam & bingkai
-  ctx.strokeStyle='rgba(10,12,15,.75)';ctx.lineWidth=1.4;
-  ctx.strokeRect(1.5,R+my-sidePlateH/2,R-CW-1.5,sidePlateH);
-  ctx.strokeRect(TW-(R-CW),R+my-sidePlateH/2,R-CW-1.5,sidePlateH);
+  ctx.strokeStyle='rgba(10,12,15,.78)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.roundRect(1,R+my-sidePlateH/2,rimW-1,sidePlateH,[14,0,0,14]);ctx.stroke();
+  ctx.beginPath();ctx.roundRect(TW-rimW,R+my-sidePlateH/2,rimW-1,sidePlateH,[0,14,14,0]);ctx.stroke();
+  ctx.restore();
 
   // 3. Kain Meja (Tournament Blue Felt + Tekstur Kain Halus)
   var g=ctx.createRadialGradient(TW/2,TH/2,40,TW/2,TH/2,510);
@@ -2203,20 +2410,91 @@ function renderTableBG(){
   ctx.beginPath();ctx.arc(R+W/2,R+630,2.8,0,7);ctx.fill();
   ctx.beginPath();ctx.arc(R+W/2,R+footSpotY,3,0,7);ctx.fill();
 
-  // 4. Lubang Biliar (Pockets) Besar & Dalam dengan Bibir Kulit Gelap
+  // 4. Lubang Biliar (Pockets) ala Pipa Gelap Terkena Cahaya Lampu dari Sisi Meja
   pockets.forEach(function(pk){
     var cx=pk.x+R,cy=pk.y+R,rr=pk.r;
-    // Bibir luar lubang (leather liner gelap)
-    ctx.fillStyle='#101215';
-    ctx.beginPath();ctx.arc(cx,cy,rr+4.5,0,7);ctx.fill();
-    // Ring dalam halus
-    ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1;
-    ctx.beginPath();ctx.arc(cx,cy,rr+3.8,0,7);ctx.stroke();
-    // Lubang dalam pekat
-    var g2=ctx.createRadialGradient(cx+2,cy+3,2,cx,cy,rr);
-    g2.addColorStop(0,'#000000');g2.addColorStop(0.78,'#060709');g2.addColorStop(1,'#181a1f');
-    ctx.fillStyle=g2;
-    ctx.beginPath();ctx.arc(cx,cy,rr,0,7);ctx.fill();
+    // Arah dari lampu tengah meja ke dinding dalam lubang yang terkena cahaya
+    var outX=pk.x-W/2,outY=pk.y-H/2;
+    var dirA=Math.atan2(outY,outX);
+
+    // Tonjolan bibir silver/krom melengkung mengikuti kontur lubang (raised pocket casting lip)
+    ctx.save();
+    ctx.beginPath();ctx.roundRect(0,0,TW,TH,frameR);ctx.clip();
+    var lipR=rr+(pk.corner?10.5:9.2);
+    var outArcA=pk.corner?dirA:(pk.x<W/2?Math.PI:0);
+    var arcSpan=pk.corner?Math.PI*0.92:Math.PI*0.82;
+    ctx.save();
+    ctx.shadowColor='rgba(0,0,0,0.52)';
+    ctx.shadowBlur=4;
+    ctx.shadowOffsetX=pk.corner?(pk.x<W/2?1.2:-1.2):(pk.x<W/2?1.5:-1.5);
+    ctx.shadowOffsetY=pk.corner?(pk.y<H/2?1.2:-1.2):0.5;
+    var lipG=ctx.createRadialGradient(cx,cy,rr+3.5,cx,cy,lipR);
+    lipG.addColorStop(0,'#3e444d');
+    lipG.addColorStop(0.28,'#9ea6b3');
+    lipG.addColorStop(0.55,'#e6ecf3');
+    lipG.addColorStop(0.82,'#7c8491');
+    lipG.addColorStop(1,'#474d56');
+    ctx.strokeStyle=lipG;
+    ctx.lineWidth=pk.corner?6.4:5.6;
+    ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(cx,cy,rr+(pk.corner?7.3:6.6),outArcA-arcSpan/2,outArcA+arcSpan/2);ctx.stroke();
+    ctx.restore();
+    // Garis kilap tipis tepat di puncak tonjolan krom
+    ctx.strokeStyle='rgba(255,255,255,0.58)';
+    ctx.lineWidth=1.1;
+    ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(cx,cy,rr+(pk.corner?7.5:6.8),outArcA-arcSpan*0.42,outArcA+arcSpan*0.42);ctx.stroke();
+    ctx.restore();
+
+    // Bibir luar lubang (leather/rubber collar gelap)
+    ctx.fillStyle='#0c0e11';
+    ctx.beginPath();ctx.arc(cx,cy,rr+5.2,0,7);ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=1.0;
+    ctx.beginPath();ctx.arc(cx,cy,rr+4.3,0,7);ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();ctx.arc(cx,cy,rr,0,7);ctx.clip();
+
+    // Isi lubang sepenuhnya gelap pekat seperti mulut pipa
+    ctx.fillStyle='#030406';
+    ctx.fillRect(cx-rr-2,cy-rr-2,rr*2+4,rr*2+4);
+
+    // Putar agar +X menunjuk ke dinding belakang yang tersorot cahaya dari tengah meja
+    ctx.translate(cx,cy);
+    ctx.rotate(dirA);
+
+    // Cahaya lembut membentuk sabit tipis HANYA di sebagian dinding dalam (bukan lingkaran penuh)
+    var litG=ctx.createRadialGradient(rr*0.92,0,rr*0.04,rr*0.72,0,rr*0.88);
+    litG.addColorStop(0,'rgba(170,130,90,0.42)');
+    litG.addColorStop(0.28,'rgba(110,76,46,0.24)');
+    litG.addColorStop(0.58,'rgba(48,30,16,0.10)');
+    litG.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=litG;
+    ctx.beginPath();
+    ctx.arc(0,0,rr-0.4,0,Math.PI*2);
+    ctx.fill();
+
+    // Puncak kilap sangat halus di tepi lengkung atas yang paling dekat bibir lampu
+    var rimArc=ctx.createLinearGradient(rr*0.5,-rr*0.62,rr*0.5,rr*0.62);
+    rimArc.addColorStop(0,'rgba(225,190,145,0)');
+    rimArc.addColorStop(0.5,'rgba(225,190,145,0.24)');
+    rimArc.addColorStop(1,'rgba(225,190,145,0)');
+    ctx.strokeStyle=rimArc;
+    ctx.lineWidth=2.0;
+    ctx.beginPath();
+    ctx.arc(0,0,rr-1.4,-Math.PI*0.30,Math.PI*0.30);
+    ctx.stroke();
+
+    // Tutup sisi depan & tengah dengan bayangan hitam mulus agar transisi melengkung ke gelap total
+    var maskG=ctx.createRadialGradient(-rr*0.24,0,rr*0.18,-rr*0.12,0,rr*0.98);
+    maskG.addColorStop(0,'rgba(2,3,5,1)');
+    maskG.addColorStop(0.66,'rgba(2,3,5,0.96)');
+    maskG.addColorStop(0.86,'rgba(2,3,5,0.38)');
+    maskG.addColorStop(1,'rgba(2,3,5,0)');
+    ctx.fillStyle=maskG;
+    ctx.beginPath();ctx.arc(-rr*0.08,0,rr*1.04,0,Math.PI*2);ctx.fill();
+
+    ctx.restore();
   });
 
   // 5. Bantalan Karet (Cushions) dengan Corong Tengah & Sudut Membulat (Tidak Lancip)
@@ -2290,10 +2568,20 @@ function renderTableBG(){
     ctx.restore();
   });
 
-  // Bayangan tepi bingkai luar jatuh ke atas karet
+  // Bayangan tepi bingkai luar jatuh ke atas karet (dikecualikan di area lubang)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0,0,TW,TH);
+  pockets.forEach(function(pk){
+    var px=pk.x+R,py=pk.y+R,pr=pk.r+4.8;
+    ctx.moveTo(px+pr,py);
+    ctx.arc(px,py,pr,0,Math.PI*2);
+  });
+  ctx.clip('evenodd');
   ctx.strokeStyle='rgba(4,6,10,.65)';
   ctx.lineWidth=3.5;
   ctx.strokeRect(R-CW+1,R-CW+1,W+2*CW-2,H+2*CW-2);
+  ctx.restore();
   ctx.restore();
 
   // 6. Titik Putih (Sights) di Bingkai Rel ala Referensi Kedua
