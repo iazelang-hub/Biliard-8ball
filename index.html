@@ -622,6 +622,11 @@ var fbClientId = (function(){
   }
 })();
 var fbPollTimer = null;
+var fbEventSource = null;
+var fbRoomCache = null;
+var fbLastLiveSendT = 0;
+var fbLastLiveSeq = 0;
+var fbLiveTargets = null;
 var fbLastShotSeq = 0;
 var fbLastEndSeq = 0;
 var fbLastMoveSeq = 0;
@@ -709,12 +714,20 @@ function fbReq(method, path, body, opts){
 function sendNet(payload){
   if(netMode!=='online' || !fbEnabled() || !payload)return;
   var seq = Date.now() + Math.random();
-  var rec = Object.assign({from:fbClientId, matchId:fbMatchId, seq:seq}, payload);
+  var rec = Object.assign({from:fbClientId, matchId:fbMatchId, seq:seq, ts:Date.now()}, payload);
   if(payload.type==='remoteShot'){
     fbLastShotSeq = seq;
     fbReq('PUT','/lastShot',rec).catch(function(){});
+  }else if(payload.type==='liveState'){
+    var nowL = Date.now();
+    if(nowL - fbLastLiveSendT < 90)return;
+    fbLastLiveSendT = nowL;
+    fbLastLiveSeq = seq;
+    fbReq('PUT','/liveState',rec).catch(function(){});
   }else if(payload.type==='endState'){
     fbLastEndSeq = seq;
+    fbReq('DELETE','/lastShot').catch(function(){});
+    fbReq('DELETE','/liveState').catch(function(){});
     fbReq('PUT','/lastEnd',rec).catch(function(){});
   }else if(payload.type==='cueMove'){
     if(seq - fbLastCueSeq < 0.08)return;
@@ -725,7 +738,7 @@ function sendNet(payload){
     fbReq('PUT','/initMatch',rec).catch(function(){});
   }else if(payload.type==='aimState'){
     var nowMs = Date.now();
-    if(nowMs - fbLastAimSendT < 130)return;
+    if(nowMs - fbLastAimSendT < 70)return;
     fbLastAimSendT = nowMs;
     fbLastAimSeq = seq;
     fbReq('PUT','/aimState',rec).catch(function(){});
@@ -801,8 +814,9 @@ if(undoBtn){
   });
 }
 function cleanupNet(){
-  netReady=false;waitingEndState=false;
+  netReady=false;waitingEndState=false;fbLiveTargets=null;fbRoomCache=null;
   if(fbPollTimer){clearInterval(fbPollTimer);fbPollTimer=null;}
+  if(fbEventSource){try{fbEventSource.close();}catch(e){}fbEventSource=null;}
   if(typeof stopVoice==='function')stopVoice(false);
 }
 netOpenBtn.addEventListener('click',function(){
@@ -2645,6 +2659,28 @@ function loop(now){
     steps++;
   }
   if(steps>=MAX_CATCHUP_STEPS)stepAccum=0;
+  if(netMode==='online'&&netReady){
+    if(moving&&isAuthoritativeShooter()){
+      var lNow=Date.now();
+      if(lNow-fbLastLiveSendT>=90){
+        sendNet({
+          type:'liveState',
+          balls:balls.map(function(bb){return [bb.n,Math.round(bb.x*10)/10,Math.round(bb.y*10)/10,bb.on?1:0];})
+        });
+      }
+    }else if(fbLiveTargets&&!moving&&turn!==myRole){
+      balls.forEach(function(bb){
+        var tgt=fbLiveTargets[bb.n];
+        if(!tgt)return;
+        var ox=bb.x,oy=bb.y;
+        bb.x+=(tgt.x-bb.x)*0.45;
+        bb.y+=(tgt.y-bb.y)*0.45;
+        bb.on=!!tgt.on;
+        var dx=bb.x-ox,dy=bb.y-oy,dd=Math.hypot(dx,dy);
+        if(dd>0.05){bb.M=rot(bb.M,-dy/dd,dx/dd,0,dd/BR);bb.dirty=true;}
+      });
+    }
+  }
   if(vis>0){vis=Math.max(0,vis-0.2);knobUp();}
   draw();updateAndDrawRack();drawWheel();requestAnimationFrame(loop);
 }
@@ -2673,6 +2709,7 @@ document.getElementById('btn-resync').addEventListener('click',function(){
         fbLastMoveSeq=mseq;
         fbLastEndSeq=data.lastEnd.seq||fbLastEndSeq;
         fbRemoteShotAnim=null;
+        fbLiveTargets=null;
         if(data.lastEnd.balls)applyBallsSnapshot(data.lastEnd.balls);
         if(Array.isArray(data.lastEnd.groups))groups=data.lastEnd.groups.slice();
         if(typeof data.lastEnd.turn==='number')turn=data.lastEnd.turn;
@@ -2827,20 +2864,37 @@ reset();fit();loop();
         if(typeof data.aimState.elev==='number'){elev=data.aimState.elev;drawElev();}
       }
     }
-    if(data.lastShot && data.lastShot.from!==fbClientId && data.lastShot.seq && data.lastShot.seq!==fbLastShotSeq){
+    var liveFresh = data.liveState && (!data.liveState.ts || (Date.now() - data.liveState.ts < 5000));
+    var liveSameMatch = data.liveState && (!fbMatchId || !data.liveState.matchId || data.liveState.matchId===fbMatchId);
+    if(data.liveState && liveFresh && liveSameMatch && data.liveState.from!==fbClientId && data.liveState.seq && data.liveState.seq > fbLastLiveSeq){
+      fbLastLiveSeq=data.liveState.seq;
+      if(!moving && !done && turn!==myRole && Array.isArray(data.liveState.balls)){
+        fbRemoteShotAnim=null;
+        var map={};
+        data.liveState.balls.forEach(function(arr){
+          if(Array.isArray(arr)&&arr.length>=4)map[arr[0]]={x:arr[1],y:arr[2],on:arr[3]===1};
+        });
+        fbLiveTargets=map;
+      }
+    }
+    var shotFresh = data.lastShot && (!data.lastShot.ts || (Date.now() - data.lastShot.ts < 20000));
+    var shotSameMatch = data.lastShot && (!fbMatchId || !data.lastShot.matchId || data.lastShot.matchId===fbMatchId);
+    if(data.lastShot && shotFresh && shotSameMatch && data.lastShot.from!==fbClientId && data.lastShot.seq && data.lastShot.seq > fbLastShotSeq){
       fbLastShotSeq=data.lastShot.seq;
-      if(data.lastShot.balls)applyBallsSnapshot(data.lastShot.balls);
-      ang=data.lastShot.ang;
-      fbRemoteShotAnim={
-        t:0,
-        pullPower:Math.max(0.25, Math.min(1, data.lastShot.power || (data.lastShot.sp / MAX_SPEED) || 0.6)),
-        ang:data.lastShot.ang,
-        sp:data.lastShot.sp,
-        spx:data.lastShot.spx||0,
-        spy:data.lastShot.spy||0,
-        elev:data.lastShot.elev||0
-      };
-      msg('Lawan membidik & menyodok...');
+      if(!moving && !fbRemoteShotAnim && !done){
+        if(data.lastShot.balls)applyBallsSnapshot(data.lastShot.balls);
+        ang=data.lastShot.ang;
+        fbRemoteShotAnim={
+          t:0,
+          pullPower:Math.max(0.25, Math.min(1, data.lastShot.power || (data.lastShot.sp / MAX_SPEED) || 0.6)),
+          ang:data.lastShot.ang,
+          sp:data.lastShot.sp,
+          spx:data.lastShot.spx||0,
+          spy:data.lastShot.spy||0,
+          elev:data.lastShot.elev||0
+        };
+        msg('Lawan membidik & menyodok...');
+      }
     }
     var endFresh = data.lastEnd && (!data.lastEnd.ts || (Date.now() - data.lastEnd.ts < MATCH_STALE_MS));
     if(data.lastEnd && endFresh && data.lastEnd.from!==fbClientId && data.lastEnd.seq && data.lastEnd.seq!==fbLastEndSeq){
@@ -2872,16 +2926,72 @@ reset();fit();loop();
     }
   }
 
+  function applySsePatch(path, val){
+    if(!path||path==='/'){
+      fbRoomCache=(val&&typeof val==='object')?val:{};
+      return;
+    }
+    if(!fbRoomCache||typeof fbRoomCache!=='object')fbRoomCache={};
+    var parts=path.replace(/^\/+/, '').split('/');
+    var cur=fbRoomCache;
+    for(var i=0;i<parts.length-1;i++){
+      var k=parts[i];
+      if(!cur[k]||typeof cur[k]!=='object')cur[k]={};
+      cur=cur[k];
+    }
+    var last=parts[parts.length-1];
+    if(val===null)delete cur[last];
+    else cur[last]=val;
+  }
+
+  function startFallbackPolling(){
+    if(fbPollTimer)clearInterval(fbPollTimer);
+    fbPollTimer=setInterval(function(){
+      if(!fbEnabled())return;
+      heartbeat();
+      fbReq('GET','').then(function(res){applyRemotePayload(res.data);}).catch(function(){});
+    }, 400);
+  }
+
   function startOnlinePolling(){
     cleanupNet();
     netMode='online';
     syncHudLabels();
     heartbeat();
-    fbPollTimer=setInterval(function(){
-      if(!fbEnabled())return;
-      heartbeat();
-      fbReq('GET','').then(function(res){applyRemotePayload(res.data);}).catch(function(){});
-    }, 650);
+    if(typeof EventSource!=='undefined'&&fbEnabled()){
+      try{
+        fbEventSource=new EventSource(fbUrl(''));
+        fbEventSource.addEventListener('put',function(ev){
+          try{
+            var msgObj=JSON.parse(ev.data);
+            applySsePatch(msgObj.path,msgObj.data);
+            applyRemotePayload(fbRoomCache);
+          }catch(e){}
+        });
+        fbEventSource.addEventListener('patch',function(ev){
+          try{
+            var msgObj=JSON.parse(ev.data);
+            if(msgObj&&msgObj.data&&typeof msgObj.data==='object'){
+              Object.keys(msgObj.data).forEach(function(k){
+                var sub=(msgObj.path==='/'?'':'/'+msgObj.path.replace(/^\/+/,''));
+                applySsePatch(sub+'/'+k,msgObj.data[k]);
+              });
+              applyRemotePayload(fbRoomCache);
+            }
+          }catch(e){}
+        });
+        fbEventSource.onerror=function(){
+          if(fbEventSource){try{fbEventSource.close();}catch(e){}fbEventSource=null;}
+          if(netMode==='online')startFallbackPolling();
+        };
+        fbPollTimer=setInterval(function(){
+          if(!fbEnabled())return;
+          heartbeat();
+        }, 2500);
+        return;
+      }catch(e){}
+    }
+    startFallbackPolling();
   }
 
   function tryClaimSlot(attempt){
@@ -3153,7 +3263,11 @@ function createVoicePC(){
       voiceConnecting=false;
       msg('Voice room tersambung.');
     }else if(pc.connectionState==='failed'){
-      msg('Koneksi suara gagal. Coba tutup & tekan Suara lagi.');
+      voiceConnecting=false;
+      msg('Koneksi suara gagal (jaringan/NAT memblokir P2P). Coba Wi-Fi atau tekan ✕ lalu Suara lagi.');
+    }else if(pc.connectionState==='disconnected'){
+      voiceConnecting=false;
+      msg('Koneksi suara terputus.');
     }
     syncVoiceUI();
   };
@@ -3257,6 +3371,9 @@ function startVoice(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof RTCPeerConnection==='undefined'){
     msg('Browser ini tidak mendukung voice chat WebRTC.');
     return;
+  }
+  if(voiceAudio){
+    try{voiceAudio.muted=false;voiceAudio.play().catch(function(){});}catch(e){}
   }
   voiceConnecting=true;
   syncVoiceUI();
