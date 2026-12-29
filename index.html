@@ -1494,7 +1494,7 @@ var SIDE_SPIN_RATE=0.72;
 function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function sideThrow(spx,vP,rel){
   var omega=-spx*SIDE_SPIN_RATE;
-  var normalImpulse=Math.max(0,rel)*0.90;
+  var normalImpulse=Math.max(0,rel)*0.99;
   var slip=-omega*BR;
   return clamp(slip/4.5,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
 }
@@ -1502,32 +1502,9 @@ function applySideSpin(a,c,nx,ny,rel,pvx,pvy,isFirstHit){
   if(a!==cue&&c!==cue)return;
   var spx=cue.spx||0;
   if(Math.abs(spx)<0.06)return;
-  var tx=ny,ty=-nx;
-  var normalImpulse=Math.max(0,rel)*0.90;
-  var omega=-spx*SIDE_SPIN_RATE;
-  var relativeT=(a.vx-c.vx)*tx+(a.vy-c.vy)*ty-omega*BR;
-  var jt=clamp(relativeT/2.2,-BALL_MU*normalImpulse,BALL_MU*normalImpulse);
-  a.vx-=jt*tx;a.vy-=jt*ty;
-  c.vx+=jt*tx;c.vy+=jt*ty;
-  // Dorongan throw/defleksi ringan pada cue ball agar tetap terasa natural tanpa merusak bidikan
-  var cueSign=(a===cue)?-1:1;
-  var throwKick=spx*normalImpulse*0.12;
-  var preSpd=Math.hypot(cue.vx,cue.vy);
-  cue.vx+=cueSign*throwKick*tx;
-  cue.vy+=cueSign*throwKick*ty;
-  var postSpd=Math.hypot(cue.vx,cue.vy);
-  if(preSpd>0.0001&&postSpd>0.0001){
-    var blend=0.92;
-    var targetSpd=preSpd*blend+postSpd*(1-blend);
-    cue.vx=cue.vx/postSpd*targetSpd;
-    cue.vy=cue.vy/postSpd*targetSpd;
-  }
-  // (Diperbaiki) Efek kanan/kiri HANYA memengaruhi rotasi samping (cue.spx), bukan cue.w.
-  // cue.w khusus untuk rotasi maju/mundur (top/back-spin) & model gesekan menggelinding;
-  // mencampurnya dengan spin kanan/kiri menyebabkan bola putih terlihat "membalik" arah
-  // putarannya secara tidak natural tepat setelah tabrakan saat memakai efek kanan/kiri.
-  omega+=2.2*jt/BR;
-  cue.spx=(-omega/SIDE_SPIN_RATE)*0.90;
+  // Sesuai video Timo 1000108533.mp4: tumbukan bola-ke-bola tidak melempar bola putih/target ke samping.
+  // Efek samping (cue.spx) dipertahankan agar bola putih tetap berputar gasing di tempat dan bekerja penuh di rel/karet.
+  cue.spx=spx*0.92;
 }
 function applyCueSpin(pvx,pvy){
   var vP=Math.hypot(pvx,pvy);
@@ -1637,13 +1614,13 @@ function step(dtScale){
           if(rel>0){
             var firstCueHit=!firstHit&&(a===cue||c===cue);
             var pvx=cue.vx,pvy=cue.vy;
-            var imp=rel*0.90;
+            var imp=rel*(isBreakShot?0.87:0.99);
             a.vx-=imp*nx;a.vy-=imp*ny;
             c.vx+=imp*nx;c.vy+=imp*ny;
             if(colIt===0)tick(rel);
             if(firstCueHit){
               firstHit=a===cue?c:a;
-              if(Math.abs(cue.spy||0)>0.05)applyCueSpin(pvx,pvy);
+              if(Math.abs(cue.spy||0)>0.08)applyCueSpin(pvx,pvy);
             }
             applySideSpin(a,c,nx,ny,rel,pvx,pvy,firstCueHit);
             hadCol=true;
@@ -1663,16 +1640,11 @@ function step(dtScale){
     }
     if(b===cue){
       var spinVis=0;
-      // Efek kanan/kiri diputar pada sumbu depan-belakang arah bidikan (-dx, -dy, 0):
-      // efek kanan (spx > 0) memutar sisi depan bola dari kanan ke kiri,
-      // efek kiri (spx < 0) memutar dari kiri ke kanan, dengan kecepatan sebanding besarnya efek.
+      // Efek kanan/kiri (english) berputar pada sumbu vertikal Z (0, 0, 1) seperti gasing:
+      // saat bola putih berhenti setelah menabrak lurus, putaran tetap terlihat jelas di tempat.
       if(Math.abs(cue.spx||0)>0.005){
-        var sdx=cue.dx,sdy=cue.dy;
-        if(sdx===undefined||sdy===undefined){sdx=0;sdy=-1;}
-        var sdl=Math.hypot(sdx,sdy)||1;
-        var sax=-sdx/sdl,say=-sdy/sdl;
         var spAngle=-cue.spx*0.28*dt;
-        b.M=rot(b.M,sax,say,0,spAngle);
+        b.M=rot(b.M,0,0,1,spAngle);
         spinVis+=Math.abs(spAngle);
       }
       // Efek atas/bawah memakai sumbu putar yang stabil (cue.wx, cue.wy) dan komponen
@@ -1720,7 +1692,7 @@ function step(dtScale){
     if(b===cue&&Math.abs(cue.spx||0)>0.01){
       var keepForCurve = !firstHit && (cue.elev||0)>=10 && spd>0.08;
       if(!keepForCurve){
-        var sideDecay=spd>0.04?0.98:0.92;
+        var sideDecay=spd>0.04?0.985:0.958;
         cue.spx*=Math.pow(sideDecay,dt);
         if(Math.abs(cue.spx)<0.01)cue.spx=0;
         else any=true;
