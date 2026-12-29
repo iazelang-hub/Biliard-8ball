@@ -3205,7 +3205,7 @@ var voiceOffBtn=document.getElementById('voice-off-btn');
 var voiceAudio=document.getElementById('voice-audio');
 var voiceActive=false,voiceMuted=false,voiceConnecting=false,voiceRemoteRing=false;
 var voicePC=null,voiceStream=null;
-var voiceOfferSeq=0,voiceAnswerSeq=0,voiceSeenIce={};
+var voiceOfferSeq=0,voiceAnswerSeq=0,voiceSeenIce={},voicePendingIce=[],voiceConnected=false;
 var voiceIceCfg={iceServers:[
   {urls:'stun:stun.l.google.com:19302'},
   {urls:'stun:stun1.l.google.com:19302'}
@@ -3228,13 +3228,13 @@ function syncVoiceUI(){
   }else{
     if(voiceOffBtn)voiceOffBtn.style.display='inline-flex';
     if(voiceMuted){voiceBtn.textContent='Mic Bisu';voiceBtn.classList.add('voice-muted');}
-    else{voiceBtn.textContent='Mic Aktif';voiceBtn.classList.add('voice-live');}
+    else{voiceBtn.textContent=voiceConnected?'Suara Aktif':'Menunggu...';voiceBtn.classList.add(voiceConnected?'voice-live':'voice-ring');}
   }
 }
 
 function stopVoice(clearRemote){
   voiceActive=false;voiceMuted=false;voiceConnecting=false;voiceRemoteRing=false;
-  voiceOfferSeq=0;voiceAnswerSeq=0;voiceSeenIce={};
+  voiceOfferSeq=0;voiceAnswerSeq=0;voiceSeenIce={};voicePendingIce=[];voiceConnected=false;
   if(voicePC){
     try{voicePC.onicecandidate=null;voicePC.ontrack=null;voicePC.onconnectionstatechange=null;voicePC.close();}catch(e){}
     voicePC=null;
@@ -3265,20 +3265,27 @@ function createVoicePC(){
     }).catch(function(){});
   };
   pc.ontrack=function(ev){
-    if(voiceAudio&&ev.streams&&ev.streams[0]){
-      voiceAudio.srcObject=ev.streams[0];
+    if(!voiceAudio)return;
+    var st=(ev.streams&&ev.streams[0])?ev.streams[0]:(ev.track?new MediaStream([ev.track]):null);
+    if(st){
+      voiceAudio.muted=false;
+      voiceAudio.volume=1.0;
+      voiceAudio.srcObject=st;
       voiceAudio.play().catch(function(){});
     }
   };
   pc.onconnectionstatechange=function(){
     if(pc.connectionState==='connected'){
       voiceConnecting=false;
+      voiceConnected=true;
       msg('Voice room tersambung.');
     }else if(pc.connectionState==='failed'){
       voiceConnecting=false;
+      voiceConnected=false;
       msg('Koneksi suara gagal (jaringan/NAT memblokir P2P). Coba Wi-Fi atau tekan ✕ lalu Suara lagi.');
-    }else if(pc.connectionState==='disconnected'){
+    }else if(pc.connectionState==='disconnected'||pc.connectionState==='closed'){
       voiceConnecting=false;
+      voiceConnected=false;
       msg('Koneksi suara terputus.');
     }
     syncVoiceUI();
@@ -3314,14 +3321,24 @@ function sendVoiceOffer(){
   });
 }
 
+function flushPendingIce(){
+  if(!voicePC||!voicePC.remoteDescription||!voicePendingIce.length)return;
+  var q=voicePendingIce.slice();
+  voicePendingIce=[];
+  q.forEach(function(cand){
+    voicePC.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){});
+  });
+}
+
 function acceptVoiceOffer(offer){
   if(!voiceActive||!offer||!offer.sdp)return;
   if(offer.seq===voiceOfferSeq)return;
   voiceOfferSeq=offer.seq;
   voiceSeenIce={};
+  voicePendingIce=[];
   var pc=createVoicePC();
   pc.setRemoteDescription(new RTCSessionDescription({type:offer.type||'offer',sdp:offer.sdp}))
-    .then(function(){return pc.createAnswer();})
+    .then(function(){flushPendingIce();return pc.createAnswer();})
     .then(function(ans){return pc.setLocalDescription(ans);})
     .then(function(){
       var seq=Date.now();
@@ -3360,16 +3377,21 @@ function handleVoiceRemote(rtc){
     if(rtc.answer.seq&&rtc.answer.seq!==voiceAnswerSeq&&voicePC.signalingState==='have-local-offer'){
       voiceAnswerSeq=rtc.answer.seq;
       voicePC.setRemoteDescription(new RTCSessionDescription({type:rtc.answer.type||'answer',sdp:rtc.answer.sdp}))
+        .then(function(){flushPendingIce();})
         .catch(function(){});
     }
   }
-  if(voiceActive&&voicePC&&voicePC.remoteDescription&&otherIce&&typeof otherIce==='object'){
+  if(voiceActive&&voicePC&&otherIce&&typeof otherIce==='object'){
     Object.keys(otherIce).forEach(function(k){
       if(voiceSeenIce[k])return;
       voiceSeenIce[k]=true;
       var cand=otherIce[k];
       if(cand&&cand.candidate){
-        voicePC.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){});
+        if(voicePC.remoteDescription){
+          voicePC.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){});
+        }else{
+          voicePendingIce.push(cand);
+        }
       }
     });
   }
