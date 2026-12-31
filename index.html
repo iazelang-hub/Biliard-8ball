@@ -625,6 +625,7 @@ var fbPollTimer = null;
 var fbEventSource = null;
 var fbRoomCache = null;
 var fbLastLiveSendT = 0;
+var fbLiveInFlight = false;
 var fbLastLiveSeq = 0;
 var fbLiveTargets = null;
 var fbLastShotSeq = 0;
@@ -720,10 +721,11 @@ function sendNet(payload){
     fbReq('PUT','/lastShot',rec).catch(function(){});
   }else if(payload.type==='liveState'){
     var nowL = Date.now();
-    if(nowL - fbLastLiveSendT < 90)return;
+    if(fbLiveInFlight || nowL - fbLastLiveSendT < 120)return;
+    fbLiveInFlight = true;
     fbLastLiveSendT = nowL;
     fbLastLiveSeq = seq;
-    fbReq('PUT','/liveState',rec).catch(function(){});
+    fbReq('PUT','/liveState',rec).catch(function(){}).then(function(){fbLiveInFlight=false;});
   }else if(payload.type==='endState'){
     fbLastEndSeq = seq;
     fbReq('DELETE','/lastShot').catch(function(){});
@@ -1123,7 +1125,7 @@ pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=43;
+var MAX_SPEED=48;
 function powerToSpeed(p){var c=Math.max(0,Math.min(1,p));return MAX_SPEED*c;}
 function shoot(p){
   if(netMode==='practice')savePracticeSnapshot();
@@ -1132,7 +1134,7 @@ function shoot(p){
   var hSp=launchSpeed(v,shotElev,spin.y);
   cue.dx=Math.cos(ang);cue.dy=Math.sin(ang);cue.sp=v;cue.spx=spin.x;cue.spy=spin.y;cue.elev=shotElev;cue.swerveDist=0;
   spin={x:0,y:0};elev=0;drawSpin();drawElev();
-  balls.forEach(function(bb){bb.railBounced=0;});
+  balls.forEach(function(bb){bb.railBounced=0;if(bb!==cue)bb.spx=0;});
   cue.vx=cue.dx*hSp;cue.vy=cue.dy*hSp;cue.pk=null;
   launchCue(v,shotElev,hSp);
   moving=true;inHand=false;firstHit=null;railBeforeEight=false;potted=[];scratch=false;waitingEndState=false;msg('');
@@ -1332,71 +1334,28 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
   b.y=cy+ny*BR;
   var vn=b.vx*nx+b.vy*ny;
   if(vn<0){
-    var inVx=b.vx,inVy=b.vy;
-    var rest=isJaw?0.76:0.85;
-    // Aturan tunggal berbasis 3 video Timo (energi penuh rest=0.85, pukulan lurus 0° utuh):
-    // Pantulan ke-1 mendekati cermin (r=1.00 s.d. 1.14 saat pelan), pantulan ke-2 dst.
-    // membawa running spin alami dari rel sebelumnya sehingga konsisten melebar (r=1.48).
-    var spdIn=Math.hypot(b.vx,b.vy);
-    var txW=-ny,tyW=nx;
-    var vt=b.vx*txW+b.vy*tyW;
-    if(isJaw){
-      b.vx=vt*rest*txW-vn*rest*nx;
-      b.vy=vt*rest*tyW-vn*rest*ny;
-    }else{
-      var slowT=1-Math.min(1,spdIn/26);
-      slowT=slowT*slowT*(3-2*slowT);
-      var railRatio=(b.railBounced||0)===0?(1.00+0.14*slowT):(1.48+0.14*slowT);
-      var vtNew=vt*railRatio;
-      var vnNew=-vn;
-      var outLen=Math.hypot(vtNew,vnNew)||1;
-      var outSpd=spdIn*rest;
-      b.vx=(vtNew/outLen*txW+vnNew/outLen*nx)*outSpd;
-      b.vy=(vtNew/outLen*tyW+vnNew/outLen*ny)*outSpd;
-      b.railBounced=(b.railBounced||0)+1;
-    }
+    // SATU rumus tunggal fisika impuls 2D & running spin kumulatif untuk semua bola dan semua pantulan.
+    // Setelan aktif: MAX_SPEED=48, e=clamp(0.54+0.01*spdN,0.54,0.84) (jaw 0.58), mu=0.24, kSpin=14.0, spinGain=0.14, spx ±1.6.
+    // Tanpa pelebaran paksa (widenDeg) maupun cabang railBounced.
+    var tx=ny,ty=-nx;
+    var vt=b.vx*tx+b.vy*ty;
+    var spdN=Math.abs(vn);
+    var e=isJaw?0.58:clamp(0.54+0.01*spdN,0.54,0.84);
+    var mu=isJaw?0.24:0.24;
+    var jn=(1+e)*spdN;
+    var spx=b.spx||0;
+    var kSpin=14.0;
+    var vSlip=vt-spx*kSpin;
+    // Bola pejal I = 2/5 mR^2 => massa efektif tangensial 1 + 5/2 = 3.5
+    var jt=clamp(-vSlip/3.5,-mu*jn,mu*jn);
+    var vtOut=vt+jt;
+    var vnOut=-e*vn;
+    b.vx=vtOut*tx+vnOut*nx;
+    b.vy=vtOut*ty+vnOut*ny;
+    // Running spin kumulatif otomatis terbawa ke pantulan berikutnya.
+    b.spx=clamp(spx-jt*0.14,-1.6,1.6);
     if(b===cue){
       if(!firstHit)railBeforeEight=true;
-      var spx=cue.spx||0;
-      if(Math.abs(spx)>0.001){
-        var tx=-ny,ty=nx;
-        var spd=Math.hypot(b.vx,b.vy);
-        var normalImpulse=(1+rest)*Math.abs(vn);
-        var rLen=Math.hypot(b.vx,b.vy)||1;
-        var rux=b.vx/rLen,ruy=b.vy/rLen;
-        // Vektor tegak lurus arah pantulan yang mengarah ke sisi "melebar" (menjauhi normal rel)
-        var spreadX=-ruy,spreadY=rux;
-        if(spreadX*nx+spreadY*ny>0){spreadX=-spreadX;spreadY=-spreadY;}
-
-        // Orientasi relatif arah datang bola terhadap normal rel (menyatukan rel kiri/kanan/atas/bawah)
-        var inLen=Math.hypot(inVx,inVy)||1;
-        var crossRef=(inVx/inLen)*b.vy-(inVy/inLen)*b.vx;
-        var wallSign=crossRef>=0?1:-1;
-        // Tanpa relSign agar arah efek tidak terbalik di pantulan ke-2/3 saat sudut belok > 90°
-        var effSpin=spx*wallSign;
-
-        // Diselaraskan agar efek kanan/kiri memantul ke arah yang sesuai
-        var spreadKick=effSpin*normalImpulse*0.081;
-        // Gesekan tangensial rail diselaraskan dengan arah efek
-        var vTang=b.vx*tx+b.vy*ty;
-        var slip=vTang+(effSpin*SIDE_SPIN_RATE)*BR;
-        var railMu=0;
-        var jt=clamp(slip/6.5,-railMu*normalImpulse,railMu*normalImpulse);
-        b.vx-=jt*tx;
-        b.vy-=jt*ty;
-
-        // Terapkan pelebaran/penyempitan sudut pantul secara langsung
-        b.vx+=spreadX*spreadKick;
-        b.vy+=spreadY*spreadKick;
-
-        // Pertahankan kecepatan total sesuai pre-spin
-        var postSpd=Math.hypot(b.vx,b.vy);
-        if(spd>0.0001&&postSpd>0.0001){
-          b.vx=b.vx/postSpd*spd;
-          b.vy=b.vy/postSpd*spd;
-        }
-        cue.spx*=0.72;
-      }
       cue.w=(cue.w||0)*0.55;
     }
     thud(vn);
@@ -1628,7 +1587,7 @@ function step(dtScale){
           if(rel>0){
             var firstCueHit=!firstHit&&(a===cue||c===cue);
             var pvx=cue.vx,pvy=cue.vy;
-            var imp=rel*(isBreakShot?0.94:0.99);
+            var imp=rel*(isBreakShot?0.90:0.99);
             a.vx-=imp*nx;a.vy-=imp*ny;
             c.vx+=imp*nx;c.vy+=imp*ny;
             if(colIt===0)tick(rel);
@@ -1703,12 +1662,12 @@ function step(dtScale){
       if(nspd<0.04&&!(b===cue&&cue.pk)){b.vx=0;b.vy=0;if(b===cue)cue.w=0;}
       else{b.vx=b.vx/spd*nspd;b.vy=b.vy/spd*nspd;any=true;}
     }
-    if(b===cue&&Math.abs(cue.spx||0)>0.01){
-      var keepForCurve = !firstHit && (cue.elev||0)>=10 && spd>0.08;
+    if(Math.abs(b.spx||0)>0.01){
+      var keepForCurve = (b===cue) && !firstHit && (cue.elev||0)>=10 && spd>0.08;
       if(!keepForCurve){
         var sideDecay=spd>0.04?0.985:0.958;
-        cue.spx*=Math.pow(sideDecay,dt);
-        if(Math.abs(cue.spx)<0.01)cue.spx=0;
+        b.spx*=Math.pow(sideDecay,dt);
+        if(Math.abs(b.spx)<0.01)b.spx=0;
         else any=true;
       }
     }
@@ -2634,7 +2593,7 @@ function draw(){
       cue.dx = Math.cos(anim.ang); cue.dy = Math.sin(anim.ang);
       cue.sp = anim.sp; cue.spx = anim.spx; cue.spy = anim.spy; cue.elev = anim.elev;
       var hSp = launchSpeed(cue.sp, cue.elev, cue.spy);
-      balls.forEach(function(bb){bb.railBounced=0;});
+      balls.forEach(function(bb){bb.railBounced=0;if(bb!==cue)bb.spx=0;});
       cue.vx = cue.dx * hSp; cue.vy = cue.dy * hSp; cue.pk = null; cue.swerveDist = 0;
       launchCue(cue.sp, cue.elev, hSp);
       moving = true; inHand = false; firstHit = null; railBeforeEight = false; potted = []; scratch = false; waitingEndState = true; msg('');
@@ -2662,7 +2621,7 @@ function loop(now){
   if(netMode==='online'&&netReady){
     if(moving&&isAuthoritativeShooter()){
       var lNow=Date.now();
-      if(lNow-fbLastLiveSendT>=90){
+      if(!fbLiveInFlight&&lNow-fbLastLiveSendT>=120){
         sendNet({
           type:'liveState',
           balls:balls.map(function(bb){return [bb.n,Math.round(bb.x*10)/10,Math.round(bb.y*10)/10,bb.on?1:0];})
@@ -3208,7 +3167,12 @@ var voicePC=null,voiceStream=null;
 var voiceOfferSeq=0,voiceAnswerSeq=0,voiceSeenIce={},voicePendingIce=[],voiceConnected=false;
 var voiceIceCfg={iceServers:[
   {urls:'stun:stun.l.google.com:19302'},
-  {urls:'stun:stun1.l.google.com:19302'}
+  {urls:'stun:stun1.l.google.com:19302'},
+  {urls:'stun:stun.relay.metered.ca:80'},
+  {urls:'turn:global.relay.metered.ca:80',username:'93a0f2001212398f6094a494',credential:'G6O+6rQapEgmFj4A'},
+  {urls:'turn:global.relay.metered.ca:80?transport=tcp',username:'93a0f2001212398f6094a494',credential:'G6O+6rQapEgmFj4A'},
+  {urls:'turn:global.relay.metered.ca:443',username:'93a0f2001212398f6094a494',credential:'G6O+6rQapEgmFj4A'},
+  {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:'93a0f2001212398f6094a494',credential:'G6O+6rQapEgmFj4A'}
 ]};
 
 function syncVoiceUI(){
@@ -3254,7 +3218,8 @@ function createVoicePC(){
   if(voicePC){try{voicePC.close();}catch(e){}}
   var pc=new RTCPeerConnection(voiceIceCfg);
   voicePC=pc;
-  var icePath=(myRole===0)?'/rtc/iceP1':'/rtc/iceP2';
+  // Pakai key unik fbClientId agar tidak pernah bentrok walaupun role P1/P2 sempat bertukar
+  var icePath='/rtc/ice/'+encodeURIComponent(fbClientId);
   pc.onicecandidate=function(ev){
     if(!ev.candidate||!fbEnabled()||netMode!=='online')return;
     var key='c_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
@@ -3296,31 +3261,6 @@ function createVoicePC(){
   return pc;
 }
 
-function sendVoiceOffer(){
-  if(!voicePC||!fbEnabled())return;
-  var seq=Date.now();
-  voiceOfferSeq=seq;
-  voiceAnswerSeq=0;
-  voiceSeenIce={};
-  Promise.all([
-    fbReq('DELETE','/rtc/answer').catch(function(){}),
-    fbReq('DELETE','/rtc/iceP1').catch(function(){}),
-    fbReq('DELETE','/rtc/iceP2').catch(function(){})
-  ]).then(function(){
-    return voicePC.createOffer({offerToReceiveAudio:true});
-  }).then(function(offer){
-    return voicePC.setLocalDescription(offer);
-  }).then(function(){
-    return fbReq('PUT','/rtc/offer',{
-      from:fbClientId,seq:seq,
-      type:voicePC.localDescription.type,
-      sdp:voicePC.localDescription.sdp
-    });
-  }).catch(function(){
-    msg('Gagal membuat panggilan suara.');
-  });
-}
-
 function flushPendingIce(){
   if(!voicePC||!voicePC.remoteDescription||!voicePendingIce.length)return;
   var q=voicePendingIce.slice();
@@ -3330,9 +3270,34 @@ function flushPendingIce(){
   });
 }
 
+function sendVoiceOffer(){
+  if(!voicePC||!fbEnabled())return;
+  var seq=Date.now();
+  voiceOfferSeq=seq;
+  voiceAnswerSeq=0;
+  voiceSeenIce={};
+  voicePendingIce=[];
+  Promise.all([
+    fbReq('DELETE','/rtc/answer').catch(function(){}),
+    fbReq('DELETE','/rtc/ice').catch(function(){})
+  ]).then(function(){
+    return voicePC.createOffer({offerToReceiveAudio:true});
+  }).then(function(offer){
+    return voicePC.setLocalDescription(offer);
+  }).then(function(){
+    return fbReq('PUT','/rtc/offer',{
+      from:fbClientId,seq:seq,ts:Date.now(),
+      type:voicePC.localDescription.type,
+      sdp:voicePC.localDescription.sdp
+    });
+  }).catch(function(){
+    msg('Gagal membuat panggilan suara.');
+  });
+}
+
 function acceptVoiceOffer(offer){
   if(!voiceActive||!offer||!offer.sdp)return;
-  if(offer.seq===voiceOfferSeq)return;
+  if(offer.seq===voiceOfferSeq&&voicePC&&voicePC.remoteDescription)return;
   voiceOfferSeq=offer.seq;
   voiceSeenIce={};
   voicePendingIce=[];
@@ -3344,7 +3309,7 @@ function acceptVoiceOffer(offer){
       var seq=Date.now();
       voiceAnswerSeq=seq;
       return fbReq('PUT','/rtc/answer',{
-        from:fbClientId,seq:seq,
+        from:fbClientId,seq:seq,ts:Date.now(),
         type:pc.localDescription.type,
         sdp:pc.localDescription.sdp
       });
@@ -3359,40 +3324,49 @@ function handleVoiceRemote(rtc){
     if(voiceRemoteRing){voiceRemoteRing=false;syncVoiceUI();}
     return;
   }
-  var otherIce=(myRole===0)?rtc.iceP2:rtc.iceP1;
-  if(myRole===1){
-    if(rtc.offer&&rtc.offer.from!==fbClientId){
-      if(!voiceActive){
-        if(!voiceRemoteRing){voiceRemoteRing=true;syncVoiceUI();}
-      }else{
-        voiceRemoteRing=false;
-        if(rtc.offer.seq&&rtc.offer.seq!==voiceOfferSeq){
-          acceptVoiceOffer(rtc.offer);
-        }
+  var offerFresh=rtc.offer&&rtc.offer.from&&rtc.offer.from!==fbClientId&&(!rtc.offer.ts||(Date.now()-rtc.offer.ts<90000));
+  if(offerFresh){
+    if(!voiceActive){
+      if(!voiceRemoteRing){voiceRemoteRing=true;syncVoiceUI();}
+    }else{
+      voiceRemoteRing=false;
+      if(voicePC&&voicePC.signalingState!=='have-local-offer'&&rtc.offer.seq&&rtc.offer.seq!==voiceOfferSeq){
+        acceptVoiceOffer(rtc.offer);
       }
-    }else if(voiceRemoteRing){
-      voiceRemoteRing=false;syncVoiceUI();
     }
-  }else if(myRole===0&&voiceActive&&voicePC&&rtc.answer&&rtc.answer.from!==fbClientId){
-    if(rtc.answer.seq&&rtc.answer.seq!==voiceAnswerSeq&&voicePC.signalingState==='have-local-offer'){
+  }else if(voiceRemoteRing){
+    voiceRemoteRing=false;syncVoiceUI();
+  }
+
+  var answerFresh=rtc.answer&&rtc.answer.from&&rtc.answer.from!==fbClientId&&(!rtc.answer.ts||(Date.now()-rtc.answer.ts<90000));
+  if(answerFresh&&voiceActive&&voicePC&&voicePC.signalingState==='have-local-offer'){
+    if(rtc.answer.seq&&rtc.answer.seq!==voiceAnswerSeq){
       voiceAnswerSeq=rtc.answer.seq;
       voicePC.setRemoteDescription(new RTCSessionDescription({type:rtc.answer.type||'answer',sdp:rtc.answer.sdp}))
         .then(function(){flushPendingIce();})
         .catch(function(){});
     }
   }
-  if(voiceActive&&voicePC&&otherIce&&typeof otherIce==='object'){
-    Object.keys(otherIce).forEach(function(k){
-      if(voiceSeenIce[k])return;
-      voiceSeenIce[k]=true;
-      var cand=otherIce[k];
-      if(cand&&cand.candidate){
-        if(voicePC.remoteDescription){
-          voicePC.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){});
-        }else{
-          voicePendingIce.push(cand);
+
+  // Ambil ICE candidate dari SEMUA client selain diri sendiri (bebas bug role P1/P2)
+  if(voiceActive&&voicePC&&rtc.ice&&typeof rtc.ice==='object'){
+    Object.keys(rtc.ice).forEach(function(cid){
+      if(cid===fbClientId)return;
+      var bucket=rtc.ice[cid];
+      if(!bucket||typeof bucket!=='object')return;
+      Object.keys(bucket).forEach(function(k){
+        var uid=cid+':'+k;
+        if(voiceSeenIce[uid])return;
+        voiceSeenIce[uid]=true;
+        var cand=bucket[k];
+        if(cand&&cand.candidate){
+          if(voicePC.remoteDescription){
+            voicePC.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){});
+          }else{
+            voicePendingIce.push(cand);
+          }
         }
-      }
+      });
     });
   }
 }
@@ -3418,21 +3392,25 @@ function startVoice(){
     voiceActive=true;
     voiceMuted=false;
     voiceRemoteRing=false;
-    createVoicePC();
-    if(myRole===0){
+    // Cek langsung apakah lawan sudah membuka panggilan: jika iya, otomatis JAWAB (tidak peduli P1/P2)
+    fbReq('GET','/rtc/offer').then(function(res){
+      var off=res&&res.data;
+      var isFresh=off&&off.sdp&&off.from&&off.from!==fbClientId&&(!off.ts||(Date.now()-off.ts<90000));
+      if(isFresh){
+        acceptVoiceOffer(off);
+        msg('Menjawab panggilan suara lawan...');
+      }else{
+        createVoicePC();
+        sendVoiceOffer();
+        msg('Voice room dibuka. Menunggu lawan menekan Jawab Suara...');
+      }
+      syncVoiceUI();
+    }).catch(function(){
+      createVoicePC();
       sendVoiceOffer();
-      msg('Voice room dibuka. Menunggu P2 menekan Jawab Suara...');
-    }else{
-      fbReq('GET','/rtc/offer').then(function(res){
-        if(res&&res.data&&res.data.sdp&&res.data.from!==fbClientId){
-          acceptVoiceOffer(res.data);
-          msg('Menyambungkan suara ke P1...');
-        }else{
-          msg('Mikrofon aktif. Menunggu P1 membuka Suara...');
-        }
-      }).catch(function(){});
-    }
-    syncVoiceUI();
+      msg('Voice room dibuka. Menunggu lawan menekan Jawab Suara...');
+      syncVoiceUI();
+    });
   }).catch(function(){
     voiceConnecting=false;
     voiceActive=false;
