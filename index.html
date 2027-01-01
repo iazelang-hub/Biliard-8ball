@@ -1055,7 +1055,7 @@ function updateAndDrawRack(){
 function reset(fromHostSync){
   balls=[];falls=[];rackBalls=[];groups=[null,null];turn=0;ang=-Math.PI/2;power=0;spin={x:0,y:0};elev=0;
   moving=false;done=false;inHand=true;firstHit=null;railBeforeEight=false;isBreakShot=true;potted=[];scratch=false;practiceHistory=[];if(typeof syncUndoUI==='function')syncUndoUI();
-  var d=BR*2+0.01,k=0,rackApexY=109+4*d*0.8660254;
+  var d=BR*2+0.01,k=0,rackApexY=114+4*d*0.8660254;
   cue={x:W/2,y:630+BR,vx:0,vy:0,z:0,vz:0,elev:0,n:0,on:true,dx:0,dy:-1,sp:0,M:newM()};balls.push(cue);
   if(netMode==='practice'){
     balls.push({x:W/2,y:rackApexY-2*d*0.866,vx:0,vy:0,n:8,on:true,M:newM()});
@@ -1125,7 +1125,7 @@ pw.addEventListener('pointerup',function(){
   if(!sliding)return;sliding=false;var p=power;power=0;vis=p;knobUp();
   if(p>0.05)shoot(p);
 });
-var MAX_SPEED=55;
+var MAX_SPEED=58;
 function powerToSpeed(p){var c=Math.max(0,Math.min(1,p));return MAX_SPEED*c;}
 function shoot(p){
   if(netMode==='practice')savePracticeSnapshot();
@@ -1335,13 +1335,13 @@ function bounceWall(b,cx,cy,nx,ny,isJaw){
   var vn=b.vx*nx+b.vy*ny;
   if(vn<0){
     // SATU rumus tunggal fisika impuls 2D & running spin kumulatif untuk semua bola dan semua pantulan.
-    // Setelan aktif: MAX_SPEED=48, e=clamp(0.54+0.01*spdN,0.54,0.84) (jaw 0.58), mu=0.24, kSpin=14.0, spinGain=0.14, spx ±1.6.
-    // Tanpa pelebaran paksa (widenDeg) maupun cabang railBounced.
+    // Kalibrasi global 3 video Timo (427/472/471, 15 pantulan): RMSE 9.2 px, MAX 17.3 px, avg_dist_err 2.7%.
+    // Setelan: MAX_SPEED=58, e=clamp(0.60+0.004*spdN,0.60,0.86) (jaw 0.58), mu=0.34, kSpin=14.0, spinGain=0.14, drag=0.9968/0.010.
     var tx=ny,ty=-nx;
     var vt=b.vx*tx+b.vy*ty;
     var spdN=Math.abs(vn);
-    var e=isJaw?0.58:clamp(0.54+0.01*spdN,0.54,0.84);
-    var mu=isJaw?0.24:0.24;
+    var e=isJaw?0.58:clamp(0.60+0.004*spdN,0.60,0.86);
+    var mu=isJaw?0.24:0.34;
     var jn=(1+e)*spdN;
     var spx=b.spx||0;
     var kSpin=14.0;
